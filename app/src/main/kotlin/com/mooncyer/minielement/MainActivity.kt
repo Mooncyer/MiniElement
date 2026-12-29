@@ -1,0 +1,695 @@
+package com.mooncyer.minielement
+
+import android.app.Activity
+import android.app.Dialog
+import android.content.Context
+import android.content.res.Configuration
+import android.graphics.Color
+import android.os.Build
+import android.os.Bundle
+import android.view.MotionEvent
+import android.view.View
+import android.view.ViewTreeObserver
+import android.view.WindowInsetsController
+import android.widget.FrameLayout
+import android.widget.ScrollView
+import android.widget.Toast
+import android.window.OnBackInvokedCallback
+import android.window.OnBackInvokedDispatcher
+import com.mooncyer.minielement.data.ChemistryRepository
+import com.mooncyer.minielement.ui.BrowseMode
+import com.mooncyer.minielement.ui.ChemistryPages
+import com.mooncyer.minielement.ui.CrownAxis
+import com.mooncyer.minielement.ui.PeriodicPages
+import com.mooncyer.minielement.ui.PeriodicTableView
+import com.mooncyer.minielement.ui.Prefs
+import com.mooncyer.minielement.ui.SolubilityMatrixView
+import com.mooncyer.minielement.ui.TableFilter
+import com.mooncyer.minielement.ui.ThemePalette
+import mini.ui.CrownDispatcher
+import mini.ui.CrownMode
+import mini.ui.MiniButtonStyle
+import mini.ui.MiniConfirmStyle
+import mini.ui.MiniStatus
+import mini.ui.MiniTokens
+import mini.ui.MiniTransitions
+import mini.ui.MiniUi
+import java.util.Locale
+import java.util.concurrent.Executors
+import kotlin.math.roundToInt
+
+class MainActivity : Activity() {
+    private enum class Page {
+        HOME,
+        PERIODIC_GRID,
+        PERIODIC_LIST,
+        ELEMENT_DETAIL,
+        SEARCH,
+        EQUATIONS_LIST,
+        EQUATION_DETAIL,
+        IONS_LIST,
+        ION_DETAIL,
+        ORGANIC_LIST,
+        ORGANIC_DETAIL,
+        SOLUBILITY,
+        CALCULATOR,
+        REFERENCE,
+        SETTINGS,
+        ABOUT,
+    }
+
+    private enum class Transition { NONE, PUSH, POP, FADE }
+
+    private val backStack = ArrayDeque<Page>()
+    private val scrollPositions = IntArray(Page.entries.size)
+    private val loaderExecutor = Executors.newSingleThreadExecutor()
+
+    private lateinit var prefs: Prefs
+    private lateinit var rootContainer: FrameLayout
+    private var repo: ChemistryRepository? = null
+    private var loadError: String? = null
+
+    private var currentPage: Page = Page.HOME
+    private var currentView: View? = null
+    private var currentScroll: ScrollView? = null
+    private var currentTable: PeriodicTableView? = null
+    private var currentMatrix: SolubilityMatrixView? = null
+    private var activeDialog: Dialog? = null
+
+    private var backCallback: OnBackInvokedCallback? = null
+    private var backCallbackRegistered = false
+
+    private var crownModeActive: CrownMode = CrownMode.OPPO
+    private var crown: CrownDispatcher = CrownDispatcher(CrownMode.OPPO, 8f)
+
+    // View state preserved across navigation, theme switches, and configuration changes
+    private var selectedElementZ = 1
+    private var tableFilter = TableFilter.ALL
+    private var crownAxis = CrownAxis.Y
+    private var savedTableViewport: FloatArray? = null
+    private var browseMode = BrowseMode.ALL
+    private var searchQuery = ""
+    private var selectedEqGroup = "all"
+    private var eqElementFilter: String? = null
+    private var selectedEqId = "na1"
+    private var ionFilterTab = 0
+    private var selectedIonId = "fe_2plus"
+    private var selectedOrganicId = "carboxyl"
+    private var solMatrixMode = false
+    private var solByCation = true
+    private var solSelectedIdx = 0
+    private var calcFormula = "CuSO₄·5H₂O"
+
+    private val isLight get() = prefs.themeMode.isLight(this)
+    private val tokens: MiniTokens get() = ThemePalette.tokens(isLight)
+    private val isZh: Boolean
+        get() {
+            val loc = if (Build.VERSION.SDK_INT >= 24) {
+                resources.configuration.locales[0]
+            } else {
+                @Suppress("DEPRECATION")
+                resources.configuration.locale
+            }
+            return loc?.language?.startsWith("zh", ignoreCase = true) == true
+        }
+
+    override fun attachBaseContext(newBase: Context) {
+        val lang = Prefs.readLanguage(newBase)
+        val tag = lang.tag
+        if (tag == null) {
+            super.attachBaseContext(newBase)
+            return
+        }
+        val locale = Locale.forLanguageTag(tag)
+        Locale.setDefault(locale)
+        val config = Configuration(newBase.resources.configuration)
+        config.setLocale(locale)
+        super.attachBaseContext(newBase.createConfigurationContext(config))
+    }
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        prefs = Prefs(this)
+        rebuildCrownDispatcher()
+
+        if (savedInstanceState != null) {
+            currentPage = savedInstanceState.getString("page")?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.HOME
+            savedInstanceState.getStringArray("stack")?.forEach { name ->
+                runCatching { Page.valueOf(name) }.getOrNull()?.let { backStack.addLast(it) }
+            }
+            savedInstanceState.getIntArray("scroll")?.takeIf { it.size == scrollPositions.size }?.copyInto(scrollPositions)
+            selectedElementZ = savedInstanceState.getInt("z", 1).coerceIn(1, 118)
+            tableFilter = savedInstanceState.getString("filter")?.let { runCatching { TableFilter.valueOf(it) }.getOrNull() } ?: TableFilter.ALL
+            crownAxis = savedInstanceState.getString("axis")?.let { runCatching { CrownAxis.valueOf(it) }.getOrNull() } ?: CrownAxis.Y
+            savedTableViewport = savedInstanceState.getFloatArray("viewport")
+            browseMode = savedInstanceState.getString("browse")?.let { runCatching { BrowseMode.valueOf(it) }.getOrNull() } ?: BrowseMode.ALL
+            searchQuery = savedInstanceState.getString("search", "")
+            selectedEqGroup = savedInstanceState.getString("eq_group", "all")
+            eqElementFilter = savedInstanceState.getString("eq_el")
+            selectedEqId = savedInstanceState.getString("eq_id", "na1")
+            ionFilterTab = savedInstanceState.getInt("ion_tab", 0)
+            selectedIonId = savedInstanceState.getString("ion_id", "fe_2plus")
+            selectedOrganicId = savedInstanceState.getString("org_id", "carboxyl")
+            solMatrixMode = savedInstanceState.getBoolean("sol_matrix", false)
+            solByCation = savedInstanceState.getBoolean("sol_by_cat", true)
+            solSelectedIdx = savedInstanceState.getInt("sol_idx", 0)
+            calcFormula = savedInstanceState.getString("calc_formula", "CuSO₄·5H₂O")
+        }
+
+        rootContainer = FrameLayout(this).apply { setBackgroundColor(tokens.colors.background) }
+        setContentView(rootContainer)
+        configureSystemBars()
+        updateSystemBarAppearance()
+        loadRepository()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        saveTransientState()
+        outState.putString("page", currentPage.name)
+        outState.putStringArray("stack", backStack.map { it.name }.toTypedArray())
+        outState.putIntArray("scroll", scrollPositions.copyOf())
+        outState.putInt("z", selectedElementZ)
+        outState.putString("filter", tableFilter.name)
+        outState.putString("axis", crownAxis.name)
+        savedTableViewport?.let { outState.putFloatArray("viewport", it) }
+        outState.putString("browse", browseMode.name)
+        outState.putString("search", searchQuery)
+        outState.putString("eq_group", selectedEqGroup)
+        outState.putString("eq_el", eqElementFilter)
+        outState.putString("eq_id", selectedEqId)
+        outState.putInt("ion_tab", ionFilterTab)
+        outState.putString("ion_id", selectedIonId)
+        outState.putString("org_id", selectedOrganicId)
+        outState.putBoolean("sol_matrix", solMatrixMode)
+        outState.putBoolean("sol_by_cat", solByCation)
+        outState.putInt("sol_idx", solSelectedIdx)
+        outState.putString("calc_formula", calcFormula)
+        super.onSaveInstanceState(outState)
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        rebuildCrownDispatcher()
+        if (repo != null) {
+            rerender()
+        }
+    }
+
+    override fun onDestroy() {
+        activeDialog?.setOnDismissListener(null)
+        activeDialog?.dismiss()
+        activeDialog = null
+        if (::rootContainer.isInitialized) {
+            for (i in 0 until rootContainer.childCount) {
+                MiniTransitions.cancelAndReset(rootContainer.getChildAt(i))
+            }
+        }
+        unregisterBackCallback()
+        crown.target = null
+        loaderExecutor.shutdownNow()
+        super.onDestroy()
+    }
+
+    override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
+        crown.dispatch(event) || super.dispatchGenericMotionEvent(event)
+
+    @Deprecated("Fallback for API < 33; API 33+ uses OnBackInvokedDispatcher.")
+    override fun onBackPressed() {
+        if (backStack.isEmpty()) finish() else navigateBack()
+    }
+
+    private fun loadRepository() {
+        loadError = null
+        val ui = MiniUi(this, tokens)
+        val loadingPage = ui.page().apply {
+            addView(ui.status(MiniStatus.LOADING, getString(R.string.loading)), FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+            ))
+        }
+        rootContainer.removeAllViews()
+        rootContainer.addView(loadingPage)
+
+        loaderExecutor.execute {
+            val result = runCatching { ChemistryRepository.load(assets) }
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                result.onSuccess { loaded ->
+                    repo = loaded
+                    render(Transition.NONE)
+                }.onFailure { err ->
+                    loadError = err.message ?: err.javaClass.simpleName
+                    showLoadError()
+                }
+            }
+        }
+    }
+
+    private fun showLoadError() {
+        val ui = MiniUi(this, tokens)
+        val retryBtn = ui.button(getString(R.string.retry), MiniButtonStyle.PRIMARY) { loadRepository() }
+        val errorPage = ui.page().apply {
+            addView(ui.status(MiniStatus.ERROR, getString(R.string.load_error), loadError, retryBtn))
+        }
+        rootContainer.removeAllViews()
+        rootContainer.addView(errorPage)
+    }
+
+    private fun rebuildCrownDispatcher() {
+        val mode = prefs.crownMode
+        val pxPerUnit = (prefs.crownDpPerUnit * resources.displayMetrics.density).coerceAtLeast(1f)
+        if (crownModeActive != mode) {
+            crown.target = null
+            crownModeActive = mode
+            crown = CrownDispatcher(mode, pxPerUnit)
+        } else {
+            crown.pixelsPerUnit = pxPerUnit
+        }
+        syncCrownTarget()
+    }
+
+    private fun syncCrownTarget() {
+        if (!prefs.crownEnabled || activeDialog != null) {
+            crown.target = null
+            return
+        }
+        crown.target = currentTable ?: currentMatrix ?: currentScroll
+    }
+
+    private fun saveTransientState() {
+        currentScroll?.let { scrollPositions[currentPage.ordinal] = it.scrollY }
+        currentTable?.let { savedTableViewport = it.viewportState() }
+    }
+
+    private fun navigateTo(next: Page, transition: Transition = Transition.PUSH) {
+        if (next == currentPage) return
+        saveTransientState()
+        backStack.addLast(currentPage)
+        currentPage = next
+        render(transition)
+    }
+
+    private fun replacePage(next: Page, transition: Transition = Transition.FADE) {
+        saveTransientState()
+        currentPage = next
+        render(transition)
+    }
+
+    private fun navigateBack() {
+        if (backStack.isEmpty()) {
+            finish()
+            return
+        }
+        saveTransientState()
+        currentPage = backStack.removeLast()
+        render(Transition.POP)
+    }
+
+    private fun rerender() {
+        saveTransientState()
+        render(Transition.NONE)
+    }
+
+    private fun initialContentWidthDp(): Float {
+        val cfg = resources.configuration
+        val d = tokens.dimensions
+        val shortSideDp = minOf(cfg.screenWidthDp, cfg.screenHeightDp)
+        val gutterDp = if (cfg.isScreenRound) {
+            maxOf(d.pageMargin, (shortSideDp * (d.roundHorizontalPercent / 100f)).roundToInt())
+        } else 0
+        return (cfg.screenWidthDp - gutterDp * 2).coerceAtLeast(0).toFloat()
+    }
+
+    private fun render(transition: Transition) {
+        val data = repo ?: return
+        crown.target = null
+        configureSystemBars()
+        rootContainer.setBackgroundColor(tokens.colors.background)
+
+        val ui = MiniUi(this, tokens)
+        val widthDp = initialContentWidthDp()
+        val dialogStyle = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
+
+        currentTable = null
+        currentMatrix = null
+        currentScroll = null
+
+        val pair: Pair<View, ScrollView?> = when (currentPage) {
+            Page.HOME -> ChemistryPages.buildHomePage(
+                context = this,
+                ui = ui,
+                repo = data,
+                prefs = prefs,
+                contentWidthDp = widthDp,
+                onOpenTable = { navigateTo(if (prefs.defaultGrid) Page.PERIODIC_GRID else Page.PERIODIC_LIST) },
+                onOpenSearch = { navigateTo(Page.SEARCH) },
+                onOpenEquations = {
+                    eqElementFilter = null
+                    navigateTo(Page.EQUATIONS_LIST)
+                },
+                onOpenIons = { navigateTo(Page.IONS_LIST) },
+                onOpenOrganic = { navigateTo(Page.ORGANIC_LIST) },
+                onOpenSolubility = { navigateTo(Page.SOLUBILITY) },
+                onOpenCalculator = { navigateTo(Page.CALCULATOR) },
+                onOpenReference = { navigateTo(Page.REFERENCE) },
+                onOpenSettings = { navigateTo(Page.SETTINGS) },
+                onOpenAbout = { navigateTo(Page.ABOUT) },
+            )
+            Page.PERIODIC_GRID -> {
+                val view = PeriodicPages.buildGridPage(
+                    context = this,
+                    ui = ui,
+                    repo = data,
+                    isZh = isZh,
+                    initialFilter = tableFilter,
+                    initialCrownAxis = crownAxis,
+                    savedViewport = savedTableViewport,
+                    dialogStyle = dialogStyle,
+                    onBack = ::navigateBack,
+                    onSwitchToList = { replacePage(Page.PERIODIC_LIST, Transition.FADE) },
+                    onElementClick = { el ->
+                        selectedElementZ = el.z
+                        scrollPositions[Page.ELEMENT_DETAIL.ordinal] = 0
+                        navigateTo(Page.ELEMENT_DETAIL)
+                    },
+                    onFilterChanged = { next ->
+                        tableFilter = next
+                        rerender()
+                    },
+                    onCrownAxisChanged = { next -> crownAxis = next },
+                    onShowDialog = ::trackDialog,
+                    onTableCreated = { currentTable = it },
+                )
+                view to null
+            }
+            Page.PERIODIC_LIST -> PeriodicPages.buildListPage(
+                context = this,
+                ui = ui,
+                repo = data,
+                isZh = isZh,
+                browseMode = browseMode,
+                contentWidthDp = widthDp,
+                onBack = ::navigateBack,
+                onSwitchToGrid = { replacePage(Page.PERIODIC_GRID, Transition.FADE) },
+                onBrowseModeChanged = { next ->
+                    browseMode = next
+                    scrollPositions[Page.PERIODIC_LIST.ordinal] = 0
+                    rerender()
+                },
+                onElementClick = { el ->
+                    selectedElementZ = el.z
+                    scrollPositions[Page.ELEMENT_DETAIL.ordinal] = 0
+                    navigateTo(Page.ELEMENT_DETAIL)
+                },
+            )
+            Page.ELEMENT_DETAIL -> {
+                val el = data.elementsByNumber[selectedElementZ] ?: data.elements.first()
+                PeriodicPages.buildDetailPage(
+                    context = this,
+                    ui = ui,
+                    repo = data,
+                    element = el,
+                    isZh = isZh,
+                    gradientPrimary = prefs.gradientPrimary,
+                    contentWidthDp = widthDp,
+                    onBack = ::navigateBack,
+                    onNavigateElement = { nextZ ->
+                        selectedElementZ = nextZ.coerceIn(1, 118)
+                        scrollPositions[Page.ELEMENT_DETAIL.ordinal] = 0
+                        replacePage(Page.ELEMENT_DETAIL, Transition.FADE)
+                    },
+                    onOpenEquationsForElement = { sym ->
+                        eqElementFilter = sym
+                        scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
+                        navigateTo(Page.EQUATIONS_LIST)
+                    },
+                )
+            }
+            Page.SEARCH -> ChemistryPages.buildSearchPage(
+                context = this,
+                ui = ui,
+                repo = data,
+                isZh = isZh,
+                initialQuery = searchQuery,
+                onBack = ::navigateBack,
+                onQueryChanged = { searchQuery = it },
+                onOpenElement = { el ->
+                    selectedElementZ = el.z
+                    scrollPositions[Page.ELEMENT_DETAIL.ordinal] = 0
+                    navigateTo(Page.ELEMENT_DETAIL)
+                },
+                onOpenEquation = { eq ->
+                    selectedEqId = eq.id
+                    scrollPositions[Page.EQUATION_DETAIL.ordinal] = 0
+                    navigateTo(Page.EQUATION_DETAIL)
+                },
+                onOpenIon = { ion ->
+                    selectedIonId = ion.id
+                    scrollPositions[Page.ION_DETAIL.ordinal] = 0
+                    navigateTo(Page.ION_DETAIL)
+                },
+                onOpenOrganic = { org ->
+                    selectedOrganicId = org.id
+                    scrollPositions[Page.ORGANIC_DETAIL.ordinal] = 0
+                    navigateTo(Page.ORGANIC_DETAIL)
+                },
+            )
+            Page.EQUATIONS_LIST -> ChemistryPages.buildEquationsListPage(
+                context = this,
+                ui = ui,
+                repo = data,
+                isZh = isZh,
+                selectedGroup = selectedEqGroup,
+                elementSymbolFilter = eqElementFilter,
+                contentWidthDp = widthDp,
+                onBack = ::navigateBack,
+                onGroupSelected = { g ->
+                    selectedEqGroup = g
+                    scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
+                    rerender()
+                },
+                onClearElementFilter = {
+                    eqElementFilter = null
+                    scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
+                    rerender()
+                },
+                onEquationClick = { eq ->
+                    selectedEqId = eq.id
+                    scrollPositions[Page.EQUATION_DETAIL.ordinal] = 0
+                    navigateTo(Page.EQUATION_DETAIL)
+                },
+            )
+            Page.EQUATION_DETAIL -> {
+                val eq = data.equations.firstOrNull { it.id == selectedEqId } ?: data.equations.first()
+                ChemistryPages.buildEquationDetailPage(this, ui, eq, isZh, ::navigateBack)
+            }
+            Page.IONS_LIST -> ChemistryPages.buildIonsListPage(
+                context = this,
+                ui = ui,
+                repo = data,
+                isZh = isZh,
+                filterTab = ionFilterTab,
+                contentWidthDp = widthDp,
+                onBack = ::navigateBack,
+                onTabChanged = { tab ->
+                    ionFilterTab = tab
+                    scrollPositions[Page.IONS_LIST.ordinal] = 0
+                    rerender()
+                },
+                onIonClick = { ion ->
+                    selectedIonId = ion.id
+                    scrollPositions[Page.ION_DETAIL.ordinal] = 0
+                    navigateTo(Page.ION_DETAIL)
+                },
+            )
+            Page.ION_DETAIL -> {
+                val ion = data.ions.firstOrNull { it.id == selectedIonId } ?: data.ions.first()
+                ChemistryPages.buildIonDetailPage(this, ui, ion, isZh, ::navigateBack)
+            }
+            Page.ORGANIC_LIST -> ChemistryPages.buildOrganicListPage(
+                context = this,
+                ui = ui,
+                repo = data,
+                isZh = isZh,
+                contentWidthDp = widthDp,
+                onBack = ::navigateBack,
+                onGroupClick = { org ->
+                    selectedOrganicId = org.id
+                    scrollPositions[Page.ORGANIC_DETAIL.ordinal] = 0
+                    navigateTo(Page.ORGANIC_DETAIL)
+                },
+            )
+            Page.ORGANIC_DETAIL -> {
+                val org = data.organicGroups.firstOrNull { it.id == selectedOrganicId } ?: data.organicGroups.first()
+                ChemistryPages.buildOrganicDetailPage(this, ui, org, isZh, ::navigateBack)
+            }
+            Page.SOLUBILITY -> ChemistryPages.buildSolubilityPage(
+                context = this,
+                ui = ui,
+                repo = data,
+                isZh = isZh,
+                matrixMode = solMatrixMode,
+                byCation = solByCation,
+                selectedIonIdx = solSelectedIdx,
+                onBack = ::navigateBack,
+                onToggleMatrix = { m ->
+                    solMatrixMode = m
+                    rerender()
+                },
+                onToggleAxis = { byCat ->
+                    solByCation = byCat
+                    solSelectedIdx = 0
+                    rerender()
+                },
+                onSelectIon = { idx ->
+                    solSelectedIdx = idx
+                    rerender()
+                },
+                onMatrixCreated = { currentMatrix = it },
+                onShowCellInfo = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() },
+            )
+            Page.CALCULATOR -> ChemistryPages.buildCalculatorPage(
+                context = this,
+                ui = ui,
+                repo = data,
+                isZh = isZh,
+                initialFormula = calcFormula,
+                onBack = ::navigateBack,
+                onFormulaChanged = { calcFormula = it },
+            )
+            Page.REFERENCE -> ChemistryPages.buildReferencePage(this, ui, data, isZh, ::navigateBack)
+            Page.SETTINGS -> ChemistryPages.buildSettingsPage(
+                context = this,
+                ui = ui,
+                prefs = prefs,
+                onBack = ::navigateBack,
+                onThemeOrStyleChanged = ::rerender,
+                onLanguageChanged = { recreate() },
+                onCrownChanged = ::rebuildCrownDispatcher,
+                onShowDialog = ::trackDialog,
+            )
+            Page.ABOUT -> ChemistryPages.buildAboutPage(this, ui, prefs, ::navigateBack, ::trackDialog)
+        }
+
+        val nextView = pair.first
+        currentScroll = pair.second?.apply {
+            id = R.id.page_scroll
+            isSaveEnabled = false
+        }
+        val prevView = currentView
+        currentView = nextView
+
+        val effective = if (prefs.motionEnabled) transition else Transition.NONE
+        when (effective) {
+            Transition.NONE -> {
+                for (i in 0 until rootContainer.childCount) {
+                    MiniTransitions.cancelAndReset(rootContainer.getChildAt(i))
+                }
+                rootContainer.removeAllViews()
+                rootContainer.addView(nextView, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+                ))
+            }
+            Transition.PUSH -> MiniTransitions.pushHorizontal(rootContainer, prevView, nextView, tokens)
+            Transition.POP -> {
+                if (prevView != null) {
+                    MiniTransitions.popHorizontal(rootContainer, prevView, nextView, tokens = tokens)
+                } else {
+                    rootContainer.removeAllViews()
+                    rootContainer.addView(nextView, FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+                    ))
+                }
+            }
+            Transition.FADE -> {
+                for (i in 0 until rootContainer.childCount) {
+                    MiniTransitions.cancelAndReset(rootContainer.getChildAt(i))
+                }
+                rootContainer.removeAllViews()
+                rootContainer.addView(nextView, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+                ))
+                MiniTransitions.enterFadeSlide(nextView, tokens)
+            }
+        }
+
+        updateSystemBarAppearance()
+        syncBackCallback()
+        syncCrownTarget()
+
+        val savedY = scrollPositions[currentPage.ordinal]
+        val scrollView = currentScroll
+        if (scrollView != null && savedY > 0) {
+            val obs = scrollView.viewTreeObserver
+            obs.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
+                override fun onPreDraw(): Boolean {
+                    val live = scrollView.viewTreeObserver
+                    if (live.isAlive) live.removeOnPreDrawListener(this)
+                    else if (obs.isAlive) obs.removeOnPreDrawListener(this)
+                    if (currentScroll === scrollView) scrollView.scrollTo(0, savedY)
+                    return true
+                }
+            })
+        }
+    }
+
+    private fun trackDialog(dialog: Dialog) {
+        activeDialog?.setOnDismissListener(null)
+        activeDialog?.dismiss()
+        activeDialog = dialog
+        crown.target = null
+        dialog.setOnDismissListener {
+            if (activeDialog === dialog) activeDialog = null
+            syncCrownTarget()
+        }
+        dialog.show()
+    }
+
+    private fun syncBackCallback() {
+        if (Build.VERSION.SDK_INT < 33) return
+        val cb = backCallback ?: OnBackInvokedCallback { navigateBack() }.also { backCallback = it }
+        val need = backStack.isNotEmpty()
+        if (need && !backCallbackRegistered) {
+            onBackInvokedDispatcher.registerOnBackInvokedCallback(OnBackInvokedDispatcher.PRIORITY_DEFAULT, cb)
+            backCallbackRegistered = true
+        } else if (!need && backCallbackRegistered) {
+            onBackInvokedDispatcher.unregisterOnBackInvokedCallback(cb)
+            backCallbackRegistered = false
+        }
+    }
+
+    private fun unregisterBackCallback() {
+        if (Build.VERSION.SDK_INT >= 33 && backCallbackRegistered) {
+            backCallback?.let(onBackInvokedDispatcher::unregisterOnBackInvokedCallback)
+            backCallbackRegistered = false
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun configureSystemBars() {
+        if (Build.VERSION.SDK_INT >= 30) {
+            window.setDecorFitsSystemWindows(false)
+        } else {
+            var flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or
+                View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or
+                View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            if (isLight) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR
+            if (isLight && Build.VERSION.SDK_INT >= 26) flags = flags or View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR
+            window.decorView.systemUiVisibility = flags
+        }
+        if (Build.VERSION.SDK_INT < 35) {
+            window.statusBarColor = Color.TRANSPARENT
+            window.navigationBarColor = Color.TRANSPARENT
+        }
+        if (Build.VERSION.SDK_INT >= 29) {
+            window.isStatusBarContrastEnforced = false
+            window.isNavigationBarContrastEnforced = false
+        }
+    }
+
+    private fun updateSystemBarAppearance() {
+        if (Build.VERSION.SDK_INT < 30) return
+        val mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS or
+            WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS
+        window.insetsController?.setSystemBarsAppearance(if (isLight) mask else 0, mask)
+    }
+}

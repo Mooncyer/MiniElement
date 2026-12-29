@@ -1,0 +1,96 @@
+plugins {
+    id 'com.android.application'
+}
+
+def envStore = providers.environmentVariable('MINIELEMENT_SIGNING_STORE_FILE').orNull
+def releaseStore = envStore ? file(envStore) : null
+def releasePassword = providers.environmentVariable('MINIELEMENT_SIGNING_STORE_PASSWORD').orNull
+def releaseAlias = providers.environmentVariable('MINIELEMENT_SIGNING_KEY_ALIAS').orNull
+def releaseKeyPassword = providers.environmentVariable('MINIELEMENT_SIGNING_KEY_PASSWORD').orNull ?: releasePassword
+def isPkcs12 = releaseStore?.name?.toLowerCase(Locale.ROOT)?.with { endsWith('.p12') || endsWith('.pfx') } == true
+def hasReleaseSigning = isPkcs12 && releaseStore.isFile() && releasePassword && releaseAlias
+def requireReleaseSigning = providers.gradleProperty('requireReleaseSigning').orNull == 'true'
+
+if (requireReleaseSigning && !hasReleaseSigning) {
+    throw new GradleException(
+        'Release signing requires a PKCS#12 file and MINIELEMENT_SIGNING_STORE_FILE, MINIELEMENT_SIGNING_STORE_PASSWORD, and MINIELEMENT_SIGNING_KEY_ALIAS environment variables.'
+    )
+}
+
+def appVersion = property('minielement.version').toString()
+def appVersionCode = property('minielement.versionCode').toString().toInteger()
+def miniUiVersion = property('miniui.version').toString()
+
+android {
+    namespace 'com.mooncyer.minielement'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId 'com.mooncyer.minielement'
+        minSdk 23
+        targetSdk 30
+        versionCode appVersionCode
+        versionName appVersion
+        ndk {
+            abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
+    }
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            release {
+                storeType 'PKCS12'
+                storeFile releaseStore
+                storePassword releasePassword
+                keyAlias releaseAlias
+                keyPassword releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled true
+            shrinkResources true
+            signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            applicationIdSuffix '.debug'
+            versionNameSuffix '-debug'
+        }
+    }
+
+    buildFeatures {
+        buildConfig true
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_1_8
+        targetCompatibility JavaVersion.VERSION_1_8
+    }
+
+    lint {
+        abortOnError true
+        checkReleaseBuilds false
+        disable 'OldTargetApi', 'ExpiredTargetSdkVersion'
+    }
+
+    packaging {
+        resources {
+            excludes += ['META-INF/*.kotlin_module', 'DebugProbesKt.bin']
+        }
+    }
+}
+
+kotlin {
+    compilerOptions {
+        jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
+    }
+}
+
+dependencies {
+    implementation "mini.ui:miniui-view:${miniUiVersion}"
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20240303'
+}

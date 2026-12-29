@@ -1,0 +1,266 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">MiniElement</string>
+    <string name="app_tagline">Offline chemistry reference for watches</string>
+    <string name="back">Back</string>
+    <string name="cancel">Cancel</string>
+    <string name="close">Close</string>
+    <string name="ok">OK</string>
+    <string name="reset">Reset</string>
+    <string name="copy">Copy</string>
+    <string name="copied">Copied to clipboard</string>
+    <string name="loading">Loading chemistry data…</string>
+    <string name="load_error">Failed to load chemistry data</string>
+    <string name="retry">Retry</string>
+    <string name="no_results">No matching entries</string>
+    <string name="search_hint">Symbol, name, formula…</string>
+    <string name="search_title">Search</string>
+    <string name="search_section_elements">Elements</string>
+    <string name="search_section_equations">Equations</string>
+    <string name="search_section_ions">Ion Tests</string>
+    <string name="search_section_organic">Functional Groups</string>
+    <string name="search_tip">Try Fe, H₂O, SO₄, COOH, 79, or gold</string>
+
+    <!-- Home -->
+    <string name="open_periodic_table">Periodic Table</string>
+    <string name="home_section_tools">Chemistry Tools</string>
+    <string name="nav_periodic_sub">118 elements · Interactive grid &amp; list</string>
+    <string name="nav_search">Search</string>
+    <string name="nav_search_sub">Elements, equations, ions &amp; groups</string>
+    <string name="nav_equations">Chemical Equations</string>
+    <string name="nav_equations_sub">%1$d verified balanced reactions</string>
+    <string name="nav_ions">Ion Inspection</string>
+    <string name="nav_ions_sub">%1$d cations &amp; anions with reagents</string>
+    <string name="nav_organic">Functional Groups</string>
+    <string name="nav_organic_sub">%1$d organic groups &amp; lab tests</string>
+    <string name="nav_solubility">Solubility Table</string>
+    <string name="nav_solubility_sub">Ion lookup &amp; full 20°C matrix</string>
+    <string name="nav_calculator">Molar Mass</string>
+    <string name="nav_calculator_sub">Formula parser, hydrates &amp; mass %</string>
+    <string name="nav_reference">Reference Sheet</string>
+    <string name="nav_reference_sub">Reactivity, indicators, flames &amp; constants</string>
+    <string name="nav_settings">Settings</string>
+    <string name="nav_about">About</string>
+
+    <!-- Periodic Table -->
+    <string name="table_title">Periodic Table</string>
+    <string name="elements_list_title">Elements</string>
+    <string name="switch_to_list">List view</string>
+    <string name="switch_to_grid">Grid view</string>
+    <string name="zoom_in">Zoom in</string>
+    <string name="zoom_out">Zoom out</string>
+    <string name="zoom_fit">Fit table</string>
+    <string name="filter">Filter</string>
+    <string name="filter_all">All</string>
+    <string name="filter_radioactive">Radioactive</string>
+    <string name="crown_axis_y">Crown: Y</string>
+    <string name="crown_axis_x">Crown: X</string>
+    <string name="crown_axis_zoom">Crown: ±</string>
+    <string name="hint_grid_controls">Drag to pan · Pinch or ± to zoom · Tap element</string>
+    <string name="hint_filter_active">Filter: %1$s</string>
+    <string name="lanthanide_slot">57–71</string>
+    <string name="actinide_slot">89–103</string>
+    <string name="lanthanide_row">La–Lu</string>
+    <string name="actinide_row">Ac–Lr</string>
+    <string name="browse_by">Group by</string>
+    <string name="browse_all">All (1–118)</string>
+    <string name="browse_category">Category</string>
+    <string name="browse_period">Period</string>
+    <string name="browse_group">Group</string>
+    <string name="browse_block">Block</string>
+    <string name="browse_state">Phase (STP)</string>
+    <string name="period_label">Period %1$d</string>
+    <string name="group_label">Group %1$s</string>
+    <string name="block_label">%1$s-block</string>
+
+    <!-- Categories -->
+    <string name="cat_alkali_metal">Alkali Metal</string>
+    <string name="cat_alkaline_earth">Alkaline Earth</string>
+    <string name="cat_transition_metal">Transition Metal</string>
+    <string name="cat_post_transition">Post-Transition</string>
+    <string name="cat_metalloid">Metalloid</string>
+    <string name="cat_nonmetal">Nonmetal</string>
+    <string name="cat_noble_gas">Noble Gas</string>
+    <string name="cat_lanthanide">Lanthanide</string>
+    <string name="cat_actinide">Actinide</string>
+
+    <!-- States -->
+    <string name="state_gas">Gas</string>
+    <string name="state_liquid">Liquid</string>
+    <string name="state_solid">Solid</string>
+    <string name="state_predicted_solid">Solid (est.)</string>
+    <string name="state_short_gas">G</string>
+    <string name="state_short_liquid">L</string>
+    <string name="state_short_solid">S</string>
+
+    <!-- Magnetism & Conductivity -->
+    <string name="mag_diamagnetic">Diamagnetic</string>
+    <string name="mag_paramagnetic">Paramagnetic</string>
+    <string name="mag_ferromagnetic">Ferromagnetic</string>
+    <string name="mag_antiferromagnetic">Antiferromagnetic</string>
+    <string name="mag_unknown">Unknown</string>
+    <string name="cond_conductor">Conductor</string>
+    <string name="cond_semiconductor">Semiconductor</string>
+    <string name="cond_insulator">Insulator</string>
+    <string name="cond_unknown">Unknown</string>
+
+    <!-- Element Detail -->
+    <string name="prev_element">Previous element</string>
+    <string name="next_element">Next element</string>
+    <string name="element_counter">%1$d / 118</string>
+    <string name="section_overview">Overview</string>
+    <string name="section_shells">Electron Shells</string>
+    <string name="section_atomic">Atomic &amp; Nuclear</string>
+    <string name="section_physical">Physical Properties</string>
+    <string name="section_periodic">Periodic Trends</string>
+    <string name="section_related">Related</string>
+    <string name="prop_atomic_number">Atomic Number</string>
+    <string name="prop_atomic_mass">Standard Atomic Weight</string>
+    <string name="prop_protons">Protons</string>
+    <string name="prop_neutrons">Neutrons (common)</string>
+    <string name="prop_electrons">Electrons</string>
+    <string name="prop_period_group">Period / Group</string>
+    <string name="prop_block">Block</string>
+    <string name="prop_config_short">Electron Config</string>
+    <string name="prop_config_full">Full Config</string>
+    <string name="prop_shells">Shell Distribution</string>
+    <string name="prop_oxidation">Oxidation States</string>
+    <string name="prop_state">Phase at STP</string>
+    <string name="prop_appearance">Appearance</string>
+    <string name="prop_density">Density</string>
+    <string name="prop_melting">Melting Point</string>
+    <string name="prop_boiling">Boiling Point</string>
+    <string name="prop_electronegativity">Electronegativity</string>
+    <string name="prop_ionization">1st Ionization</string>
+    <string name="prop_atomic_radius">Atomic Radius</string>
+    <string name="prop_covalent_radius">Covalent Radius</string>
+    <string name="prop_magnetism">Magnetism</string>
+    <string name="prop_conductivity">Conductivity</string>
+    <string name="prop_radioactive">Radioactivity</string>
+    <string name="prop_halflife">Half-life</string>
+    <string name="prop_discovered">Discovered</string>
+    <string name="yes_radioactive">Yes</string>
+    <string name="no_stable">No (Stable)</string>
+    <string name="related_equations">Equations with %1$s (%2$d)</string>
+    <string name="copy_element_info">Copy summary</string>
+    <string name="shells_diagram_desc">Bohr electron shell diagram for %1$s: %2$s</string>
+
+    <!-- Equations -->
+    <string name="equations_title">Equations</string>
+    <string name="eq_molecular">Molecular Equation</string>
+    <string name="eq_ionic">Net Ionic Equation</string>
+    <string name="eq_ionic_na">Not applicable (solid/gas/molecular reaction)</string>
+    <string name="eq_conditions">Conditions</string>
+    <string name="eq_type">Reaction Type</string>
+    <string name="eq_phenomenon">Observations</string>
+    <string name="eq_count">%1$d reactions</string>
+    <string name="eq_copy">Copy equation</string>
+    <string name="eq_all_groups">All</string>
+
+    <!-- Ions -->
+    <string name="ions_title">Ion Inspection</string>
+    <string name="ions_cations">Cations (+)</string>
+    <string name="ions_anions">Anions (−)</string>
+    <string name="ion_flame">Flame test</string>
+    <string name="ion_reagent">Reagent</string>
+    <string name="ion_observation">Observation</string>
+    <string name="ion_equation">Equation</string>
+    <string name="ion_note">Note</string>
+    <string name="ion_methods_count">%1$d methods</string>
+
+    <!-- Organic -->
+    <string name="organic_title">Functional Groups</string>
+    <string name="org_formula">Formula</string>
+    <string name="org_structure">Structure</string>
+    <string name="org_mass">Group Mass</string>
+    <string name="org_example">Example</string>
+    <string name="org_polarity">Polarity</string>
+    <string name="org_solubility">Solubility</string>
+    <string name="org_reactions">Typical Reactions</string>
+    <string name="org_test">Identification Test</string>
+    <string name="org_uses">Common Uses</string>
+    <string name="org_hazards">Safety Notes</string>
+
+    <!-- Solubility -->
+    <string name="solubility_title">Solubility Table</string>
+    <string name="sol_mode_lookup">Ion Lookup</string>
+    <string name="sol_mode_matrix">Full Matrix</string>
+    <string name="sol_pick_cation">By Cation (+)</string>
+    <string name="sol_pick_anion">By Anion (−)</string>
+    <string name="sol_legend">S Soluble · SS Slightly · I Insoluble · D Reacts · — N/A</string>
+    <string name="sol_code_s">S</string>
+    <string name="sol_code_ss">SS</string>
+    <string name="sol_code_i">I</string>
+    <string name="sol_code_d">D</string>
+    <string name="sol_code_n">—</string>
+    <string name="sol_label_s">Soluble</string>
+    <string name="sol_label_ss">Slightly soluble</string>
+    <string name="sol_label_i">Insoluble</string>
+    <string name="sol_label_d">Reacts / Decomposes</string>
+    <string name="sol_label_n">Does not exist / Hydrolyzes</string>
+    <string name="sol_temp_note">Aqueous solubility at ~20°C (room temperature)</string>
+
+    <!-- Molar Mass Calculator -->
+    <string name="calc_title">Molar Mass</string>
+    <string name="calc_hint">e.g. CuSO4·5H2O</string>
+    <string name="calc_button">Calculate</string>
+    <string name="calc_clear">Clear</string>
+    <string name="calc_total">Total Molar Mass</string>
+    <string name="calc_unit">g/mol</string>
+    <string name="calc_breakdown">Composition</string>
+    <string name="calc_presets">Common Formulas</string>
+    <string name="calc_syntax_help">Supports (), [], hydrates (· or .), and subscripts (H₂O)</string>
+    <string name="calc_error_empty">Enter a chemical formula</string>
+    <string name="calc_error_invalid">Invalid formula: %1$s</string>
+    <string name="calc_count_atoms">%1$d atom(s) · %2$s g/mol</string>
+
+    <!-- Reference Sheet -->
+    <string name="ref_title">Reference Sheet</string>
+    <string name="ref_reactivity">Metal Reactivity Series</string>
+    <string name="ref_reactivity_sub">Strongest reducing agent → weakest</string>
+    <string name="ref_indicators">pH Indicators</string>
+    <string name="ref_flames">Flame Test Colors</string>
+    <string name="ref_constants">Fundamental Constants</string>
+    <string name="ref_indicator_fmt">Acid: %1$s · Base: %2$s</string>
+
+    <!-- Settings -->
+    <string name="settings_title">Settings</string>
+    <string name="section_appearance">Appearance</string>
+    <string name="theme_dark">Dark (OLED)</string>
+    <string name="theme_light">Light</string>
+    <string name="theme_system">Follow system</string>
+    <string name="gradient_buttons">Gradient primary button</string>
+    <string name="fullscreen_dialogs">Fullscreen dialogs</string>
+    <string name="motion_enabled">Transitions &amp; motion</string>
+    <string name="section_language">Language</string>
+    <string name="lang_system">Follow system</string>
+    <string name="lang_zh">简体中文</string>
+    <string name="lang_en">English</string>
+    <string name="section_table_prefs">Periodic Table</string>
+    <string name="default_view_grid">Default: Grid</string>
+    <string name="default_view_list">Default: List</string>
+    <string name="section_crown">Watch Crown</string>
+    <string name="crown_enabled">Crown scrolling</string>
+    <string name="crown_mode_oppo">OPPO Watch (REL_WHEEL)</string>
+    <string name="crown_mode_standard">Standard Rotary (API 26+)</string>
+    <string name="crown_speed">Crown sensitivity</string>
+    <string name="crown_speed_value">%1$d dp</string>
+    <string name="section_actions">Defaults</string>
+    <string name="restore_defaults">Restore defaults</string>
+    <string name="restore_defaults_msg">Reset theme, language, crown, and table view settings to default?</string>
+
+    <!-- About & Easter Egg -->
+    <string name="about_title">About</string>
+    <string name="about_version">Version %1$s</string>
+    <string name="about_desc">A lightweight, fully offline periodic table and chemistry companion built for smartwatches (200dp+), phones, tablets, and head units.</string>
+    <string name="about_privacy">Privacy: Zero network permissions, zero ads, zero telemetry.</string>
+    <string name="about_credits_header">Credits &amp; License</string>
+    <string name="about_miniui">Built with MiniUI 0.1.3 (AGPL-3.0-only)</string>
+    <string name="about_license">License: GNU AGPL-3.0-only</string>
+    <string name="about_origin">Rewritten and scientifically audited from the discontinued open-source Wear Periodic Table (腕上周期表) concept.</string>
+    <string name="about_data_note">All 118 element properties, 77 equations, and 26 ion tests were verified and expanded with balanced stoichiometry.</string>
+    <string name="muyu_title">Wooden Fish</string>
+    <string name="muyu_tap">Tap for +1 Merit</string>
+    <string name="muyu_merit">Merit: %1$d</string>
+    <string name="muyu_hint">Easter egg honoring original app assets (haptic tap).</string>
+</resources>

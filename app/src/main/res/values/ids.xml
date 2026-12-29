@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item name="page_scroll" type="id" />
+    <item name="periodic_canvas" type="id" />
+    <item name="nav_search" type="id" />
+    <item name="nav_settings" type="id" />
+    <item name="nav_back" type="id" />
+</resources>

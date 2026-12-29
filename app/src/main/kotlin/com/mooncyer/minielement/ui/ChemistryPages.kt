@@ -1,0 +1,1002 @@
+package com.mooncyer.minielement.ui
+
+import android.app.Dialog
+import android.content.Context
+import android.graphics.drawable.GradientDrawable
+import android.text.Editable
+import android.text.InputType
+import android.text.TextWatcher
+import android.view.Gravity
+import android.view.HapticFeedbackConstants
+import android.view.View
+import android.view.ViewGroup.LayoutParams.MATCH_PARENT
+import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.FrameLayout
+import android.widget.LinearLayout
+import android.widget.ScrollView
+import com.mooncyer.minielement.BuildConfig
+import com.mooncyer.minielement.R
+import com.mooncyer.minielement.data.ChemistryRepository
+import com.mooncyer.minielement.data.ElementItem
+import com.mooncyer.minielement.data.EquationItem
+import com.mooncyer.minielement.data.IonTestItem
+import com.mooncyer.minielement.data.MolarMassCalculator
+import com.mooncyer.minielement.data.OrganicGroupItem
+import mini.ui.CrownMode
+import mini.ui.MiniAction
+import mini.ui.MiniButtonStyle
+import mini.ui.MiniConfirmStyle
+import mini.ui.MiniStatus
+import mini.ui.MiniUi
+import java.util.Locale
+
+internal object ChemistryPages {
+
+    fun buildHomePage(
+        context: Context,
+        ui: MiniUi,
+        repo: ChemistryRepository,
+        prefs: Prefs,
+        contentWidthDp: Float,
+        onOpenTable: () -> Unit,
+        onOpenSearch: () -> Unit,
+        onOpenEquations: () -> Unit,
+        onOpenIons: () -> Unit,
+        onOpenOrganic: () -> Unit,
+        onOpenSolubility: () -> Unit,
+        onOpenCalculator: () -> Unit,
+        onOpenReference: () -> Unit,
+        onOpenSettings: () -> Unit,
+        onOpenAbout: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val isLight = !ui.tokens.isDark
+        val c = ui.tokens.colors
+        val cfg = context.resources.configuration
+        val inlineNav = !cfg.isScreenRound && contentWidthDp >= 166f && cfg.fontScale <= 1.3f
+
+        val searchBtn = ui.iconButton(context.getDrawable(R.drawable.ic_search)!!, context.getString(R.string.search_title), onOpenSearch).apply {
+            id = R.id.nav_search
+        }
+        val settingsBtn = ui.iconButton(context.getDrawable(R.drawable.ic_settings)!!, context.getString(R.string.nav_settings), onOpenSettings).apply {
+            id = R.id.nav_settings
+        }
+        val headerAction = if (inlineNav) {
+            LinearLayout(context).apply {
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                addView(searchBtn)
+                addView(settingsBtn)
+            }
+        } else {
+            settingsBtn
+        }
+
+        val scaffold = ui.scrollPage(context.getString(R.string.app_name), action = headerAction, maxLines = 1)
+        val body = scaffold.body
+
+        // Single primary CTA per MiniUI guideline (ice-blue gradient only in Dark mode).
+        body.addView(
+            ui.button(
+                context.getString(R.string.open_periodic_table),
+                MiniButtonStyle.PRIMARY,
+                useGradient = prefs.gradientPrimary && !isLight,
+                onClick = onOpenTable,
+            ),
+            fullWidth(),
+        )
+        body.addView(
+            ui.makeText(context.getString(R.string.nav_periodic_sub), ui.tokens.dimensions.captionSp, c.muted).apply {
+                gravity = Gravity.CENTER
+                setPaddingRelative(context.dp(4), 0, context.dp(4), context.dp(2))
+            },
+            fullWidth(),
+        )
+
+        if (!inlineNav) {
+            body.addView(
+                ui.itemRow(
+                    context.getString(R.string.nav_search),
+                    context.getString(R.string.nav_search_sub),
+                    leading = ui.tintedIcon(R.drawable.ic_search, c.accent),
+                    onClick = onOpenSearch,
+                ),
+                fullWidth(),
+            )
+        }
+
+        body.addView(ui.sectionHeader(context.getString(R.string.home_section_tools)), fullWidth())
+
+        val tools = listOf(
+            ui.itemRow(
+                context.getString(R.string.nav_equations),
+                context.getString(R.string.nav_equations_sub, repo.equations.size),
+                leading = ui.tintedIcon(R.drawable.ic_equation, c.accent),
+                onClick = onOpenEquations,
+            ),
+            ui.itemRow(
+                context.getString(R.string.nav_ions),
+                context.getString(R.string.nav_ions_sub, repo.ions.size),
+                leading = ui.tintedIcon(R.drawable.ic_ion, c.accent),
+                onClick = onOpenIons,
+            ),
+            ui.itemRow(
+                context.getString(R.string.nav_organic),
+                context.getString(R.string.nav_organic_sub, repo.organicGroups.size),
+                leading = ui.tintedIcon(R.drawable.ic_organic, c.accent),
+                onClick = onOpenOrganic,
+            ),
+            ui.itemRow(
+                context.getString(R.string.nav_solubility),
+                context.getString(R.string.nav_solubility_sub),
+                leading = ui.tintedIcon(R.drawable.ic_solubility, c.accent),
+                onClick = onOpenSolubility,
+            ),
+            ui.itemRow(
+                context.getString(R.string.nav_calculator),
+                context.getString(R.string.nav_calculator_sub),
+                leading = ui.tintedIcon(R.drawable.ic_calc, c.accent),
+                onClick = onOpenCalculator,
+            ),
+            ui.itemRow(
+                context.getString(R.string.nav_reference),
+                context.getString(R.string.nav_reference_sub),
+                leading = ui.tintedIcon(R.drawable.ic_reference, c.accent),
+                onClick = onOpenReference,
+            ),
+            ui.itemRow(
+                context.getString(R.string.nav_about),
+                context.getString(R.string.about_version, BuildConfig.VERSION_NAME),
+                leading = ui.tintedIcon(R.drawable.ic_info, c.muted),
+                onClick = onOpenAbout,
+            ),
+        )
+        val cols = adaptiveColumns(contentWidthDp, cfg.fontScale, cfg.isScreenRound, maxCols = 3)
+        if (cols <= 1) {
+            tools.forEach { body.addView(it, fullWidth()) }
+        } else {
+            ui.addResponsiveGrid(body, tools, cols, gapDp = 6)
+        }
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildSearchPage(
+        context: Context,
+        ui: MiniUi,
+        repo: ChemistryRepository,
+        isZh: Boolean,
+        initialQuery: String,
+        onBack: () -> Unit,
+        onQueryChanged: (String) -> Unit,
+        onOpenElement: (ElementItem) -> Unit,
+        onOpenEquation: (EquationItem) -> Unit,
+        onOpenIon: (IonTestItem) -> Unit,
+        onOpenOrganic: (OrganicGroupItem) -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.search_title), leadingAction = backBtn, maxLines = 1)
+        val body = scaffold.body
+        val isLight = !ui.tokens.isDark
+
+        val input = ui.textField(
+            initialText = initialQuery,
+            hint = context.getString(R.string.search_hint),
+            singleLine = true,
+            inputType = InputType.TYPE_CLASS_TEXT,
+        )
+        val resultsBox = ui.column(ui.tokens.dimensions.spaceXs)
+        body.addView(input, fullWidth())
+        body.addView(resultsBox, fullWidth())
+
+        fun populate(query: String) {
+            resultsBox.removeAllViews()
+            if (query.isBlank()) {
+                resultsBox.addView(
+                    ui.status(MiniStatus.EMPTY, context.getString(R.string.search_title), context.getString(R.string.search_tip)),
+                    fullWidth(),
+                )
+                return
+            }
+            val res = repo.search(query)
+            if (res.isEmpty) {
+                resultsBox.addView(ui.status(MiniStatus.EMPTY, context.getString(R.string.no_results)), fullWidth())
+                return
+            }
+            if (res.elements.isNotEmpty()) {
+                resultsBox.addView(ui.sectionHeader("${context.getString(R.string.search_section_elements)} (${res.elements.size})"), fullWidth())
+                res.elements.take(30).forEach { el ->
+                    resultsBox.addView(PeriodicPages.elementRow(context, ui, el, isZh, isLight, onOpenElement), fullWidth())
+                }
+            }
+            if (res.equations.isNotEmpty()) {
+                resultsBox.addView(ui.sectionHeader("${context.getString(R.string.search_section_equations)} (${res.equations.size})"), fullWidth())
+                res.equations.take(25).forEach { eq ->
+                    resultsBox.addView(ui.row(eq.localizedTitle(isZh), eq.equation) { onOpenEquation(eq) }, fullWidth())
+                }
+            }
+            if (res.ions.isNotEmpty()) {
+                resultsBox.addView(ui.sectionHeader("${context.getString(R.string.search_section_ions)} (${res.ions.size})"), fullWidth())
+                res.ions.forEach { ion ->
+                    resultsBox.addView(ui.row("${ion.ion}  ${ion.localizedName(isZh)}", context.getString(R.string.ion_methods_count, ion.methods.size)) { onOpenIon(ion) }, fullWidth())
+                }
+            }
+            if (res.organic.isNotEmpty()) {
+                resultsBox.addView(ui.sectionHeader("${context.getString(R.string.search_section_organic)} (${res.organic.size})"), fullWidth())
+                res.organic.forEach { org ->
+                    resultsBox.addView(ui.row("${org.localizedName(isZh)} (${org.formula})", org.structure) { onOpenOrganic(org) }, fullWidth())
+                }
+            }
+        }
+
+        populate(initialQuery)
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(s: Editable?) {
+                val q = s?.toString().orEmpty()
+                onQueryChanged(q)
+                populate(q)
+            }
+        })
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildEquationsListPage(
+        context: Context,
+        ui: MiniUi,
+        repo: ChemistryRepository,
+        isZh: Boolean,
+        selectedGroup: String,
+        elementSymbolFilter: String?,
+        contentWidthDp: Float,
+        onBack: () -> Unit,
+        onGroupSelected: (String) -> Unit,
+        onClearElementFilter: () -> Unit,
+        onEquationClick: (EquationItem) -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val title = if (elementSymbolFilter != null) {
+            "${context.getString(R.string.equations_title)} · $elementSymbolFilter"
+        } else {
+            context.getString(R.string.equations_title)
+        }
+        val scaffold = ui.scrollPage(title, leadingAction = backBtn, maxLines = 1)
+        val body = scaffold.body
+        val c = ui.tokens.colors
+
+        if (elementSymbolFilter != null) {
+            body.addView(
+                ui.pill(context.getString(R.string.eq_all_groups) + " ✕", c.surface, c.accent, onClick = onClearElementFilter),
+                LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
+            )
+        } else {
+            val chips = ArrayList<View>()
+            chips.add(
+                ui.pill(
+                    context.getString(R.string.eq_all_groups),
+                    if (selectedGroup == "all") c.accent else c.surface,
+                    if (selectedGroup == "all") c.onAccent else c.onSurface,
+                ) { onGroupSelected("all") }
+            )
+            for ((gid, gzh, gen) in repo.equationGroups) {
+                val active = selectedGroup == gid
+                chips.add(
+                    ui.pill(
+                        if (isZh) gzh else gen,
+                        if (active) c.accent else c.surface,
+                        if (active) c.onAccent else c.onSurface,
+                    ) { onGroupSelected(gid) }
+                )
+            }
+            body.addView(ui.chipStrip(chips), fullWidth())
+        }
+
+        val items = when {
+            elementSymbolFilter != null -> repo.equationsForElement(elementSymbolFilter)
+            selectedGroup == "all" -> repo.equations
+            else -> repo.equations.filter { it.groupId == selectedGroup }
+        }
+        if (items.isEmpty()) {
+            body.addView(ui.status(MiniStatus.EMPTY, context.getString(R.string.no_results)), fullWidth())
+            return scaffold.page to scaffold.scroll
+        }
+        body.addView(ui.sectionHeader(context.getString(R.string.eq_count, items.size)), fullWidth())
+        val cfg = context.resources.configuration
+        val cols = adaptiveColumns(contentWidthDp, cfg.fontScale, cfg.isScreenRound, maxCols = 2)
+        val rows = items.map { eq ->
+            ui.row(eq.localizedTitle(isZh), eq.equation) { onEquationClick(eq) }
+        }
+        if (cols <= 1) rows.forEach { body.addView(it, fullWidth()) } else ui.addResponsiveGrid(body, rows, cols, 6)
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildEquationDetailPage(
+        context: Context,
+        ui: MiniUi,
+        eq: EquationItem,
+        isZh: Boolean,
+        onBack: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val copyBtn = ui.iconButton(context.getDrawable(R.drawable.ic_copy)!!, context.getString(R.string.eq_copy)) {
+            val txt = buildString {
+                append(eq.localizedTitle(isZh)).append('\n').append(eq.equation)
+                if (eq.ionicEquation.isNotEmpty()) append('\n').append(eq.ionicEquation)
+            }
+            copyToClipboard(context, eq.localizedTitle(isZh), txt)
+        }
+        val scaffold = ui.scrollPage(eq.localizedTitle(isZh), action = copyBtn, leadingAction = backBtn)
+        val body = scaffold.body
+        val c = ui.tokens.colors
+
+        body.addView(ui.card().apply {
+            addView(ui.makeText(context.getString(R.string.eq_molecular), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
+            addView(ui.makeText(eq.equation, 16, c.accent, bold = true).apply { setLineSpacing(context.dp(2).toFloat(), 1f) }, fullWidth())
+        }, fullWidth())
+
+        body.addView(ui.card().apply {
+            addView(ui.makeText(context.getString(R.string.eq_ionic), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
+            if (eq.ionicEquation.isNotEmpty()) {
+                addView(ui.makeText(eq.ionicEquation, ui.tokens.dimensions.bodySp, c.onSurface, bold = true).apply {
+                    setLineSpacing(context.dp(2).toFloat(), 1f)
+                }, fullWidth())
+            } else {
+                addView(ui.makeText(context.getString(R.string.eq_ionic_na), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
+            }
+        }, fullWidth())
+
+        body.addView(ui.card().apply {
+            addView(ui.kvRow(context.getString(R.string.eq_conditions), eq.localizedConditions(isZh)))
+            addView(ui.kvRow(context.getString(R.string.eq_type), eq.localizedType(isZh)))
+            addView(ui.kvStacked(context.getString(R.string.eq_phenomenon), eq.localizedPhenomenon(isZh)))
+        }, fullWidth())
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildIonsListPage(
+        context: Context,
+        ui: MiniUi,
+        repo: ChemistryRepository,
+        isZh: Boolean,
+        filterTab: Int, // 0 all, 1 cations, 2 anions
+        contentWidthDp: Float,
+        onBack: () -> Unit,
+        onTabChanged: (Int) -> Unit,
+        onIonClick: (IonTestItem) -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.ions_title), leadingAction = backBtn)
+        val body = scaffold.body
+        val c = ui.tokens.colors
+        val isLight = !ui.tokens.isDark
+
+        val chips = listOf(0 to R.string.filter_all, 1 to R.string.ions_cations, 2 to R.string.ions_anions).map { (tab, res) ->
+            ui.pill(
+                context.getString(res),
+                if (tab == filterTab) c.accent else c.surface,
+                if (tab == filterTab) c.onAccent else c.onSurface,
+            ) { onTabChanged(tab) }
+        }
+        body.addView(ui.chipStrip(chips), fullWidth())
+
+        val items = when (filterTab) {
+            1 -> repo.ions.filter { it.isCation }
+            2 -> repo.ions.filter { !it.isCation }
+            else -> repo.ions
+        }
+        val rows = items.map { ion ->
+            val bg = if (ion.isCation) {
+                if (isLight) 0xFFE3EEFD.toInt() else 0xFF1E2D3D.toInt()
+            } else {
+                if (isLight) 0xFFFCE4E8.toInt() else 0xFF422128.toInt()
+            }
+            val fg = if (ion.isCation) {
+                if (isLight) 0xFF1B3E78.toInt() else 0xFFD2E6FF.toInt()
+            } else {
+                if (isLight) 0xFF7D1D2B.toInt() else 0xFFFFCFD6.toInt()
+            }
+            ui.itemRow(
+                ion.localizedName(isZh),
+                context.getString(R.string.ion_methods_count, ion.methods.size),
+                leading = ui.badgeBox(ion.ion, bg, fg, widthDp = 48, heightDp = 36),
+            ) { onIonClick(ion) }
+        }
+        val cfg = context.resources.configuration
+        val cols = adaptiveColumns(contentWidthDp, cfg.fontScale, cfg.isScreenRound, maxCols = 3)
+        if (cols <= 1) rows.forEach { body.addView(it, fullWidth()) } else ui.addResponsiveGrid(body, rows, cols, 6)
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildIonDetailPage(
+        context: Context,
+        ui: MiniUi,
+        ion: IonTestItem,
+        isZh: Boolean,
+        onBack: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage("${ion.ion}  ${ion.localizedName(isZh)}", leadingAction = backBtn)
+        val body = scaffold.body
+        val c = ui.tokens.colors
+
+        val flame = ion.localizedFlame(isZh)
+        if (flame != "无" && flame != "None") {
+            body.addView(ui.card().apply {
+                addView(ui.kvRow(context.getString(R.string.ion_flame), flame, c.accent))
+            }, fullWidth())
+        }
+        ion.methods.forEachIndexed { idx, method ->
+            body.addView(ui.sectionHeader("${idx + 1}. ${method.localizedTitle(isZh)}"), fullWidth())
+            body.addView(ui.card().apply {
+                addView(ui.kvStacked(context.getString(R.string.ion_reagent), method.localizedReagent(isZh)))
+                addView(ui.kvStacked(context.getString(R.string.ion_observation), method.localizedObservation(isZh)))
+                if (method.equation.isNotEmpty()) {
+                    addView(ui.kvStacked(context.getString(R.string.ion_equation), method.equation, c.accent))
+                }
+                val note = method.localizedNote(isZh)
+                if (note.isNotEmpty()) {
+                    addView(ui.kvStacked(context.getString(R.string.ion_note), note, c.muted))
+                }
+            }, fullWidth())
+        }
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildOrganicListPage(
+        context: Context,
+        ui: MiniUi,
+        repo: ChemistryRepository,
+        isZh: Boolean,
+        contentWidthDp: Float,
+        onBack: () -> Unit,
+        onGroupClick: (OrganicGroupItem) -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.organic_title), leadingAction = backBtn)
+        val body = scaffold.body
+        val isLight = !ui.tokens.isDark
+        val bg = if (isLight) 0xFFE1F5EA.toInt() else 0xFF1B3529.toInt()
+        val fg = if (isLight) 0xFF145232.toInt() else 0xFFC2F0D8.toInt()
+        val rows = repo.organicGroups.map { g ->
+            ui.itemRow(
+                g.localizedName(isZh),
+                "${g.formula} · ${g.groupMass}",
+                leading = ui.badgeBox(g.formula, bg, fg, widthDp = 56, heightDp = 36),
+            ) { onGroupClick(g) }
+        }
+        val cfg = context.resources.configuration
+        val cols = adaptiveColumns(contentWidthDp, cfg.fontScale, cfg.isScreenRound, maxCols = 3)
+        if (cols <= 1) rows.forEach { body.addView(it, fullWidth()) } else ui.addResponsiveGrid(body, rows, cols, 6)
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildOrganicDetailPage(
+        context: Context,
+        ui: MiniUi,
+        org: OrganicGroupItem,
+        isZh: Boolean,
+        onBack: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(org.localizedName(isZh), leadingAction = backBtn)
+        val body = scaffold.body
+        val c = ui.tokens.colors
+
+        body.addView(ui.card().apply {
+            addView(ui.makeText(org.formula, 22, c.accent, bold = true).apply { gravity = Gravity.CENTER }, fullWidth())
+            addView(ui.makeText(org.structure, ui.tokens.dimensions.bodySp, c.muted).apply { gravity = Gravity.CENTER }, fullWidth())
+        }, fullWidth())
+
+        body.addView(ui.card().apply {
+            addView(ui.kvRow(context.getString(R.string.org_mass), org.groupMass))
+            addView(ui.kvRow(context.getString(R.string.org_polarity), org.localizedPolarity(isZh)))
+            addView(ui.kvStacked(context.getString(R.string.org_example), org.example))
+            addView(ui.kvStacked(context.getString(R.string.org_solubility), org.localizedSolubility(isZh)))
+            addView(ui.kvStacked(context.getString(R.string.org_reactions), org.localizedReactions(isZh)))
+            addView(ui.kvStacked(context.getString(R.string.org_test), org.localizedTest(isZh), c.accent))
+            addView(ui.kvStacked(context.getString(R.string.org_uses), org.localizedUses(isZh)))
+            addView(ui.kvStacked(context.getString(R.string.org_hazards), org.localizedHazards(isZh), c.danger))
+        }, fullWidth())
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildSolubilityPage(
+        context: Context,
+        ui: MiniUi,
+        repo: ChemistryRepository,
+        isZh: Boolean,
+        matrixMode: Boolean,
+        byCation: Boolean,
+        selectedIonIdx: Int,
+        onBack: () -> Unit,
+        onToggleMatrix: (Boolean) -> Unit,
+        onToggleAxis: (Boolean) -> Unit,
+        onSelectIon: (Int) -> Unit,
+        onMatrixCreated: (SolubilityMatrixView) -> Unit,
+        onShowCellInfo: (String) -> Unit,
+    ): Pair<View, ScrollView?> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val toggleBtn = ui.iconButton(
+            context.getDrawable(if (matrixMode) R.drawable.ic_list else R.drawable.ic_grid)!!,
+            context.getString(if (matrixMode) R.string.sol_mode_lookup else R.string.sol_mode_matrix),
+        ) { onToggleMatrix(!matrixMode) }
+        val sol = repo.reference.solubility
+        val isLight = !ui.tokens.isDark
+        val c = ui.tokens.colors
+
+        if (matrixMode) {
+            val root = ui.page()
+            root.addView(ui.header(context.getString(R.string.solubility_title), action = toggleBtn, leadingAction = backBtn, maxLines = 1), fullWidth())
+            root.addView(
+                ui.makeText(context.getString(R.string.sol_legend), ui.tokens.dimensions.captionSp, c.muted).apply {
+                    setPaddingRelative(context.dp(8), 0, context.dp(8), context.dp(4))
+                },
+                fullWidth(),
+            )
+            val matrix = SolubilityMatrixView(context, sol, ui.tokens) { cat, an, code ->
+                onShowCellInfo("$cat + $an → ${solLabel(context, code)}")
+            }
+            onMatrixCreated(matrix)
+            root.addView(FrameLayout(context).apply {
+                addView(matrix, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+            }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            return root to null
+        }
+
+        val scaffold = ui.scrollPage(context.getString(R.string.solubility_title), action = toggleBtn, leadingAction = backBtn, maxLines = 1)
+        val body = scaffold.body
+        body.addView(ui.makeText(context.getString(R.string.sol_temp_note), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
+
+        body.addView(
+            ui.chipStrip(
+                listOf(
+                    ui.pill(context.getString(R.string.sol_pick_cation), if (byCation) c.accent else c.surface, if (byCation) c.onAccent else c.onSurface) { onToggleAxis(true) },
+                    ui.pill(context.getString(R.string.sol_pick_anion), if (!byCation) c.accent else c.surface, if (!byCation) c.onAccent else c.onSurface) { onToggleAxis(false) },
+                )
+            ),
+            fullWidth(),
+        )
+
+        val axisList = if (byCation) sol.cations else sol.anions
+        val safeIdx = selectedIonIdx.coerceIn(axisList.indices)
+        body.addView(
+            ui.chipStrip(axisList.mapIndexed { idx, ion ->
+                val active = idx == safeIdx
+                ui.pill(ion.label, if (active) c.accent else c.surface, if (active) c.onAccent else c.onSurface) {
+                    onSelectIon(idx)
+                }
+            }),
+            fullWidth(),
+        )
+
+        if (byCation) {
+            val cat = sol.cations[safeIdx]
+            val rowVals = sol.matrix[cat.id].orEmpty()
+            sol.anions.forEachIndexed { idx, an ->
+                val code = rowVals.getOrElse(idx) { "N" }
+                val (bg, fg) = ThemePalette.solubilityColors(code, isLight)
+                body.addView(
+                    ui.itemRow(
+                        "${cat.label}  +  ${an.label}",
+                        "${cat.localizedName(isZh)} · ${an.localizedName(isZh)} — ${solLabel(context, code)}",
+                        trailing = ui.badgeBox(solCodeShort(context, code), bg, fg, widthDp = 38, heightDp = 32),
+                    ) {},
+                    fullWidth(),
+                )
+            }
+        } else {
+            val an = sol.anions[safeIdx]
+            sol.cations.forEach { cat ->
+                val code = sol.matrix[cat.id]?.getOrElse(safeIdx) { "N" } ?: "N"
+                val (bg, fg) = ThemePalette.solubilityColors(code, isLight)
+                body.addView(
+                    ui.itemRow(
+                        "${cat.label}  +  ${an.label}",
+                        "${cat.localizedName(isZh)} · ${an.localizedName(isZh)} — ${solLabel(context, code)}",
+                        trailing = ui.badgeBox(solCodeShort(context, code), bg, fg, widthDp = 38, heightDp = 32),
+                    ) {},
+                    fullWidth(),
+                )
+            }
+        }
+        return scaffold.page to scaffold.scroll
+    }
+
+    private fun solCodeShort(context: Context, code: String): String = context.getString(
+        when (code) {
+            "S" -> R.string.sol_code_s
+            "SS" -> R.string.sol_code_ss
+            "I" -> R.string.sol_code_i
+            "D" -> R.string.sol_code_d
+            else -> R.string.sol_code_n
+        }
+    )
+
+    private fun solLabel(context: Context, code: String): String = context.getString(
+        when (code) {
+            "S" -> R.string.sol_label_s
+            "SS" -> R.string.sol_label_ss
+            "I" -> R.string.sol_label_i
+            "D" -> R.string.sol_label_d
+            else -> R.string.sol_label_n
+        }
+    )
+
+    fun buildCalculatorPage(
+        context: Context,
+        ui: MiniUi,
+        repo: ChemistryRepository,
+        isZh: Boolean,
+        initialFormula: String,
+        onBack: () -> Unit,
+        onFormulaChanged: (String) -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.calc_title), leadingAction = backBtn)
+        val body = scaffold.body
+        val c = ui.tokens.colors
+        val isLight = !ui.tokens.isDark
+
+        val input = ui.textField(
+            initialText = initialFormula,
+            hint = context.getString(R.string.calc_hint),
+            singleLine = true,
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+        )
+        val resultBox = ui.column(ui.tokens.dimensions.spaceXs)
+
+        fun evaluate(formula: String) {
+            resultBox.removeAllViews()
+            if (formula.isBlank()) {
+                resultBox.addView(ui.makeText(context.getString(R.string.calc_syntax_help), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
+                return
+            }
+            val parsed = MolarMassCalculator.calculate(formula, repo.atomicWeightsBySymbol)
+            parsed.onSuccess { res ->
+                val totalStr = String.format(Locale.US, "%.4f", res.totalMass)
+                resultBox.addView(ui.card().apply {
+                    addView(ui.makeText(context.getString(R.string.calc_total), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
+                    addView(ui.makeText("$totalStr ${context.getString(R.string.calc_unit)}", 20, c.accent, bold = true), fullWidth())
+                    addView(ui.button(context.getString(R.string.copy), MiniButtonStyle.SECONDARY) {
+                        copyToClipboard(context, formula, "$formula = $totalStr g/mol")
+                    }, fullWidth())
+                }, fullWidth())
+                resultBox.addView(ui.sectionHeader(context.getString(R.string.calc_breakdown)), fullWidth())
+                res.components.forEach { comp ->
+                    val el = repo.elementsBySymbol[comp.symbol]
+                    val name = if (el != null) "${comp.symbol} · ${el.localizedName(isZh)}" else comp.symbol
+                    val massStr = String.format(Locale.US, "%.3f", comp.mass)
+                    val pctStr = String.format(Locale.US, "%.2f%%", comp.percentage)
+                    val style = if (el != null) ThemePalette.categoryStyle(el.category, isLight) else CategoryStyle(c.surface, c.onSurface, c.accent)
+                    resultBox.addView(
+                        ui.itemRow(
+                            "$name  ($pctStr)",
+                            context.getString(R.string.calc_count_atoms, comp.count, massStr),
+                            leading = ui.badgeBox(comp.symbol, style.fill, style.text, widthDp = 40, heightDp = 34),
+                        ) {},
+                        fullWidth(),
+                    )
+                }
+            }.onFailure { err ->
+                resultBox.addView(
+                    ui.status(MiniStatus.ERROR, context.getString(R.string.calc_error_invalid, err.message ?: formula)),
+                    fullWidth(),
+                )
+            }
+        }
+
+        body.addView(input, fullWidth())
+        val btnRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            val calcBtn = ui.button(context.getString(R.string.calc_button), MiniButtonStyle.PRIMARY) {
+                val f = input.text.toString()
+                onFormulaChanged(f)
+                evaluate(f)
+            }
+            val clrBtn = ui.button(context.getString(R.string.calc_clear), MiniButtonStyle.SECONDARY) {
+                input.setText("")
+                onFormulaChanged("")
+                evaluate("")
+            }
+            addView(calcBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = context.dp(4) })
+            addView(clrBtn, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginStart = context.dp(4) })
+        }
+        body.addView(btnRow, fullWidth())
+        body.addView(resultBox, fullWidth())
+
+        body.addView(ui.sectionHeader(context.getString(R.string.calc_presets)), fullWidth())
+        val presets = listOf("H₂O", "NaCl", "H₂SO₄", "Ca(OH)₂", "CuSO₄·5H₂O", "Al₂(SO₄)₃", "C₆H₁₂O₆", "K₃[Fe(CN)₆]")
+        body.addView(
+            ui.chipStrip(presets.map { p ->
+                ui.pill(p, c.surface, c.accent) {
+                    input.setText(p)
+                    input.setSelection(p.length)
+                    onFormulaChanged(p)
+                    evaluate(p)
+                }
+            }),
+            fullWidth(),
+        )
+
+        evaluate(initialFormula)
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildReferencePage(
+        context: Context,
+        ui: MiniUi,
+        repo: ChemistryRepository,
+        isZh: Boolean,
+        onBack: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.ref_title), leadingAction = backBtn)
+        val body = scaffold.body
+        val c = ui.tokens.colors
+        val ref = repo.reference
+
+        body.addView(ui.sectionHeader(context.getString(R.string.ref_reactivity)), fullWidth())
+        body.addView(ui.makeText(context.getString(R.string.ref_reactivity_sub), ui.tokens.dimensions.captionSp, c.muted).apply {
+            setPaddingRelative(context.dp(12), 0, context.dp(12), context.dp(2))
+        }, fullWidth())
+        ref.reactivity.forEach { item ->
+            val bg = when (item.tier) {
+                "strong" -> if (ui.tokens.isDark) 0xFF422128.toInt() else 0xFFFCE4E8.toInt()
+                "active" -> if (ui.tokens.isDark) 0xFF1E2D3D.toInt() else 0xFFE3EEFD.toInt()
+                "ref" -> c.accent
+                else -> c.surface
+            }
+            val fg = when (item.tier) {
+                "strong" -> if (ui.tokens.isDark) 0xFFFFCFD6.toInt() else 0xFF7D1D2B.toInt()
+                "active" -> if (ui.tokens.isDark) 0xFFD2E6FF.toInt() else 0xFF1B3E78.toInt()
+                "ref" -> c.onAccent
+                else -> c.onSurface
+            }
+            body.addView(
+                ui.itemRow(
+                    "${item.symbol} · ${item.localizedName(isZh)}",
+                    item.localizedNote(isZh),
+                    leading = ui.badgeBox(item.symbol, bg, fg, widthDp = 42, heightDp = 34),
+                ) {},
+                fullWidth(),
+            )
+        }
+
+        body.addView(ui.sectionHeader(context.getString(R.string.ref_flames)), fullWidth())
+        ref.flameTests.forEach { fl ->
+            val swatch = View(context).apply {
+                layoutParams = LinearLayout.LayoutParams(context.dp(18), context.dp(18))
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(fl.colorInt)
+                }
+            }
+            body.addView(ui.itemRow("${fl.ion} · ${fl.localizedName(isZh)}", fl.localizedColor(isZh), leading = swatch) {}, fullWidth())
+        }
+
+        body.addView(ui.sectionHeader(context.getString(R.string.ref_indicators)), fullWidth())
+        ref.indicators.forEach { ind ->
+            body.addView(ui.card().apply {
+                addView(ui.kvRow(ind.localizedName(isZh), ind.range, c.accent))
+                addView(ui.makeText(
+                    context.getString(R.string.ref_indicator_fmt, ind.localizedAcid(isZh), ind.localizedBase(isZh)),
+                    ui.tokens.dimensions.captionSp, c.muted,
+                ), fullWidth())
+            }, fullWidth())
+        }
+
+        body.addView(ui.sectionHeader(context.getString(R.string.ref_constants)), fullWidth())
+        ref.constants.forEach { ct ->
+            body.addView(ui.itemRow("${ct.symbol}  ${ct.localizedName(isZh)}", ct.value) {
+                copyToClipboard(context, ct.symbol, "${ct.symbol} = ${ct.value}")
+            }, fullWidth())
+        }
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildSettingsPage(
+        context: Context,
+        ui: MiniUi,
+        prefs: Prefs,
+        onBack: () -> Unit,
+        onThemeOrStyleChanged: () -> Unit,
+        onLanguageChanged: () -> Unit,
+        onCrownChanged: () -> Unit,
+        onShowDialog: (Dialog) -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.settings_title), leadingAction = backBtn)
+        val body = scaffold.body
+        val isLight = !ui.tokens.isDark
+        val dialogStyle = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
+
+        body.addView(ui.sectionHeader(context.getString(R.string.section_appearance)), fullWidth())
+        val themes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
+        body.addView(
+            ui.radioGroup(
+                listOf(context.getString(R.string.theme_dark), context.getString(R.string.theme_light), context.getString(R.string.theme_system)),
+                themes.indexOf(prefs.themeMode).coerceAtLeast(0),
+            ) { idx ->
+                if (prefs.themeMode != themes[idx]) {
+                    prefs.themeMode = themes[idx]
+                    onThemeOrStyleChanged()
+                }
+            },
+            fullWidth(),
+        )
+        body.addView(
+            ui.switchRow(context.getString(R.string.gradient_buttons), prefs.gradientPrimary && !isLight) {
+                prefs.gradientPrimary = it
+                onThemeOrStyleChanged()
+            }.apply { isEnabled = !isLight },
+            fullWidth(),
+        )
+        body.addView(
+            ui.switchRow(context.getString(R.string.fullscreen_dialogs), prefs.fullscreenDialogs) {
+                prefs.fullscreenDialogs = it
+            },
+            fullWidth(),
+        )
+        body.addView(
+            ui.switchRow(context.getString(R.string.motion_enabled), prefs.motionEnabled) {
+                prefs.motionEnabled = it
+            },
+            fullWidth(),
+        )
+
+        body.addView(ui.sectionHeader(context.getString(R.string.section_language)), fullWidth())
+        val langs = listOf(AppLanguage.SYSTEM, AppLanguage.ZH, AppLanguage.EN)
+        body.addView(
+            ui.radioGroup(
+                listOf(context.getString(R.string.lang_system), context.getString(R.string.lang_zh), context.getString(R.string.lang_en)),
+                langs.indexOf(prefs.language).coerceAtLeast(0),
+            ) { idx ->
+                if (prefs.language != langs[idx]) {
+                    prefs.language = langs[idx]
+                    onLanguageChanged()
+                }
+            },
+            fullWidth(),
+        )
+
+        body.addView(ui.sectionHeader(context.getString(R.string.section_table_prefs)), fullWidth())
+        body.addView(
+            ui.radioGroup(
+                listOf(context.getString(R.string.default_view_grid), context.getString(R.string.default_view_list)),
+                if (prefs.defaultGrid) 0 else 1,
+            ) { idx ->
+                prefs.defaultGrid = (idx == 0)
+            },
+            fullWidth(),
+        )
+
+        body.addView(ui.sectionHeader(context.getString(R.string.section_crown)), fullWidth())
+        body.addView(
+            ui.switchRow(context.getString(R.string.crown_enabled), prefs.crownEnabled) {
+                prefs.crownEnabled = it
+                onCrownChanged()
+            },
+            fullWidth(),
+        )
+        val crownModes = listOf(CrownMode.OPPO, CrownMode.STANDARD)
+        body.addView(
+            ui.radioGroup(
+                listOf(context.getString(R.string.crown_mode_oppo), context.getString(R.string.crown_mode_standard)),
+                crownModes.indexOf(prefs.crownMode).coerceAtLeast(0),
+            ) { idx ->
+                prefs.crownMode = crownModes[idx]
+                onCrownChanged()
+            },
+            fullWidth(),
+        )
+        body.addView(
+            ui.seekRow(
+                context.getString(R.string.crown_speed),
+                1..10,
+                prefs.crownDpPerUnit,
+                { context.getString(R.string.crown_speed_value, it) },
+            ) {
+                prefs.crownDpPerUnit = it
+                onCrownChanged()
+            },
+            fullWidth(),
+        )
+
+        body.addView(ui.sectionHeader(context.getString(R.string.section_actions)), fullWidth())
+        body.addView(
+            ui.button(context.getString(R.string.restore_defaults), MiniButtonStyle.DANGER) {
+                val dlg = ui.confirm(
+                    context.getString(R.string.restore_defaults),
+                    context.getString(R.string.restore_defaults_msg),
+                    context.getString(R.string.reset),
+                    context.getString(R.string.cancel),
+                    destructive = true,
+                    style = dialogStyle,
+                ) {
+                    prefs.resetDefaults()
+                    onLanguageChanged()
+                }
+                onShowDialog(dlg)
+            },
+            fullWidth(),
+        )
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildAboutPage(
+        context: Context,
+        ui: MiniUi,
+        prefs: Prefs,
+        onBack: () -> Unit,
+        onShowDialog: (Dialog) -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.about_title), leadingAction = backBtn)
+        val body = scaffold.body
+        val c = ui.tokens.colors
+        val dialogStyle = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
+
+        var taps = 0
+        body.addView(ui.card().apply {
+            addView(ui.makeText(context.getString(R.string.app_name), 20, c.accent, bold = true), fullWidth())
+            addView(ui.makeText(context.getString(R.string.about_version, BuildConfig.VERSION_NAME), ui.tokens.dimensions.captionSp, c.muted).apply {
+                isClickable = true
+                setOnClickListener {
+                    taps++
+                    if (taps >= 5) {
+                        taps = 0
+                        showWoodenFishDialog(context, ui, prefs, dialogStyle, onShowDialog)
+                    }
+                }
+            }, fullWidth())
+            addView(ui.makeText(context.getString(R.string.about_desc), ui.tokens.dimensions.bodySp, c.onSurface).apply {
+                setLineSpacing(context.dp(2).toFloat(), 1f)
+            }, fullWidth())
+            addView(ui.makeText(context.getString(R.string.about_privacy), ui.tokens.dimensions.captionSp, c.accent), fullWidth())
+        }, fullWidth())
+
+        body.addView(ui.sectionHeader(context.getString(R.string.about_credits_header)), fullWidth())
+        body.addView(ui.card().apply {
+            addView(ui.makeText(context.getString(R.string.about_miniui), ui.tokens.dimensions.bodySp, c.onSurface), fullWidth())
+            addView(ui.makeText(context.getString(R.string.about_license), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
+            addView(ui.makeText(context.getString(R.string.about_origin), ui.tokens.dimensions.bodySp, c.onSurface).apply {
+                setLineSpacing(context.dp(2).toFloat(), 1f)
+            }, fullWidth())
+            addView(ui.makeText(context.getString(R.string.about_data_note), ui.tokens.dimensions.captionSp, c.muted).apply {
+                setLineSpacing(context.dp(2).toFloat(), 1f)
+            }, fullWidth())
+        }, fullWidth())
+        return scaffold.page to scaffold.scroll
+    }
+
+    private fun showWoodenFishDialog(
+        context: Context,
+        ui: MiniUi,
+        prefs: Prefs,
+        style: MiniConfirmStyle,
+        onShowDialog: (Dialog) -> Unit,
+    ) {
+        val meritText = ui.makeText(
+            context.getString(R.string.muyu_merit, prefs.muyuMerit),
+            18, ui.tokens.colors.accent, bold = true,
+        ).apply { gravity = Gravity.CENTER }
+        val content = ui.column(ui.tokens.dimensions.spaceSm).apply {
+            addView(meritText, fullWidth())
+            addView(ui.makeText(context.getString(R.string.muyu_hint), ui.tokens.dimensions.captionSp, ui.tokens.colors.muted).apply {
+                gravity = Gravity.CENTER
+            }, fullWidth())
+        }
+        val dlg = ui.dialog(
+            title = context.getString(R.string.muyu_title),
+            content = content,
+            actions = listOf(
+                MiniAction(context.getString(R.string.muyu_tap), MiniButtonStyle.PRIMARY, dismissOnClick = false) {
+                    prefs.muyuMerit += 1
+                    meritText.text = context.getString(R.string.muyu_merit, prefs.muyuMerit)
+                    meritText.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                },
+                MiniAction(context.getString(R.string.close), MiniButtonStyle.SECONDARY) {},
+            ),
+            style = style,
+        )
+        onShowDialog(dlg)
+    }
+}
