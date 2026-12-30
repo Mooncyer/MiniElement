@@ -22,7 +22,7 @@ MiniElement is a fully offline periodic table and chemistry companion built for 
 - **Dark & Light Themes + Bilingual UI**: OLED-first dark mode and complete light mode (plus Follow System); category and solubility badges verified for WCAG AA (≥ 4.5:1) contrast. Complete English & Simplified Chinese localization with in-app switcher.
 - **Performance & Targets**: `minSdk 23` (Android 6.0), `targetSdk 30` (Android 11), compatible with `armeabi-v7a` and `arm64-v8a` (pure Kotlin/Framework APK, zero native `.so` bloat). Zero idle redraws and elapsed-time animations supporting both 60Hz and 120Hz displays.
 - **0.0.2-Beta Motion Upgrade**: Upgraded to `MiniUI 0.2.0-Beta` (`standardEasing` for pop/fullscreen-dialog exit and `push`/`pop` child cleanup + Z-order hardening), added `FADE_PREV` so previous-element navigation slides in from the left, and switched solubility/filter/group transitions to `MiniTransitions.swapContent`.
-- **0.0.3-Beta PEP Curriculum & Cross-Links**: Expanded to **349** verified PEP equations and **20** organic functional groups with two-tier domain/textbook/topic filtering, enriched search (textbook, reaction type, observations, functional group names), and bidirectional Equation ⇄ Functional Group / Element cross-links.
+- **0.0.3 PEP Curriculum & Cross-Links**: Expanded to **349** verified PEP equations and **20** organic functional groups with two-tier domain/textbook/topic filtering, enriched search (textbook, reaction type, observations, functional group names), and bidirectional Equation ⇄ Functional Group / Element cross-links.
 
 ## Build
 
