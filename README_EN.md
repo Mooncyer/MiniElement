@@ -1,6 +1,6 @@
 # MiniElement
 
-MiniElement is a fully offline periodic table and chemistry companion built for Android smartwatches using [MiniUI 0.1.3](https://github.com/Mooncyer/MiniUI) native Kotlin views.
+MiniElement is a fully offline periodic table and chemistry companion built for Android smartwatches using [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI) native Kotlin views.
 
 [中文 README](README.md)
 
@@ -21,10 +21,11 @@ MiniElement is a fully offline periodic table and chemistry companion built for 
 - **OPPO Watch Crown Support**: Integrates MiniUI `CrownDispatcher` defaulting to `OPPO` mode (`REL_WHEEL` multi-axis handling bypassing incompatible WearVision RSB paths), with `Y / X / Zoom` axis toggle on the grid, plus optional `STANDARD` rotary mode and `dp/unit` sensitivity slider.
 - **Dark & Light Themes + Bilingual UI**: OLED-first dark mode and complete light mode (plus Follow System); category and solubility badges verified for WCAG AA (≥ 4.5:1) contrast. Complete English & Simplified Chinese localization with in-app switcher.
 - **Performance & Targets**: `minSdk 23` (Android 6.0), `targetSdk 30` (Android 11), compatible with `armeabi-v7a` and `arm64-v8a` (pure Kotlin/Framework APK, zero native `.so` bloat). Zero idle redraws and elapsed-time animations supporting both 60Hz and 120Hz displays.
+- **0.0.2-Beta Motion Upgrade**: Upgraded to `MiniUI 0.2.0-Beta` (`standardEasing` for pop/fullscreen-dialog exit and `push`/`pop` child cleanup + Z-order hardening), added `FADE_PREV` so previous-element navigation slides in from the left, and switched solubility/filter/group transitions to `MiniTransitions.swapContent`.
 
 ## Build
 
-Requires JDK 17+ and Android SDK Platform 36 (Build Tools 36.0.0). The verified `MiniUI 0.1.3` Maven artifacts are bundled in `third_party/miniui-0.1.3/`.
+Requires JDK 17+ and Android SDK Platform 36 (Build Tools 36.0.0). The verified `MiniUI 0.2.0-Beta` Maven artifacts are bundled in `third_party/miniui-0.2.0-Beta/`.
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
@@ -34,4 +35,4 @@ On pushes to `*-Beta` / `release/**` branches or manual `workflow_dispatch`, Git
 
 ## License
 
-Licensed under [GNU AGPL-3.0-only](LICENSE). Built with [MiniUI 0.1.3](https://github.com/Mooncyer/MiniUI) (`AGPL-3.0-only`).
+Licensed under [GNU AGPL-3.0-only](LICENSE). Built with [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI) (`AGPL-3.0-only`).

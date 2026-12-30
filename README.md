@@ -1,6 +1,6 @@
 # MiniElement
 
-MiniElement┃一款专为 Android 手表设计的全离线化学知识查询工具，基于 [MiniUI 0.1.3](https://github.com/Mooncyer/MiniUI) 原生 View 组件库重写重构。
+MiniElement┃一款专为 Android 手表设计的全离线化学知识查询工具，基于 [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI) 原生 View 组件库重写重构。
 
 [English README](README_EN.md)
 
@@ -21,6 +21,7 @@ MiniElement┃一款专为 Android 手表设计的全离线化学知识查询工
 - **OPPO Watch 表冠适配**：集成 MiniUI `CrownDispatcher`，默认 `OPPO` 模式（兼容 `REL_WHEEL` 多轴映射并绕开不兼容 RSB），支持在周期表网格内切换纵向 / 横向 / 缩放控制，也可切换 `STANDARD` 模式与灵敏度（`dp/unit`）。
 - **主题与多语言**：默认深色（OLED）并完整适配浅色模式与跟随系统，元素与溶解性徽标均通过 WCAG AA（≥ 4.5:1）对比度单测；完整支持简体中文与英文（支持应用内手动切换）。
 - **性能与兼容性**：`minSdk 23`（Android 6.0）、`targetSdk 30`（Android 11），纯 Kotlin + 原生 View，零第三方运行时栈，静止页面零重绘，物理动画基于时间戳驱动，自然适配 60Hz 与 120Hz 屏幕；无原生 `.so`，同时兼容 `armeabi-v7a` 与 `arm64-v8a`。
+- **0.0.2-Beta 动效升级**：升级至 `MiniUI 0.2.0-Beta`（返回与全屏弹窗退场改用 `standardEasing`，`push`/`pop` 具备残留清理与 Z 序加固），修复元素详情页“上一个元素”滑入方向反转（`FADE_PREV`），并为溶解性表及各类筛选/分组切换接入轻量交叉淡入（`MiniTransitions.swapContent`）。
 
 ## 相比原版《腕上周期表 2.0》的纠错与补全
 
@@ -33,7 +34,7 @@ MiniElement┃一款专为 Android 手表设计的全离线化学知识查询工
 
 ## 从源码构建
 
-需要 JDK 17+ 与 Android SDK Platform 36（Build Tools 36.0.0）。`third_party/miniui-0.1.3/` 已内置经 SHA-256 校验的 `MiniUI 0.1.3` Maven 交付包，可离线构建。
+需要 JDK 17+ 与 Android SDK Platform 36（Build Tools 36.0.0）。`third_party/miniui-0.2.0-Beta/` 已内置经 SHA-256 校验的 `MiniUI 0.2.0-Beta` Maven 交付包，可离线构建。
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
@@ -44,4 +45,4 @@ MiniElement┃一款专为 Android 手表设计的全离线化学知识查询工
 ## 许可证
 
 本项目采用 [GNU Affero 通用公共许可证第 3 版](LICENSE)（`AGPL-3.0-only`）。
-界面组件库使用 [MiniUI 0.1.3](https://github.com/Mooncyer/MiniUI)（`AGPL-3.0-only`）。
+界面组件库使用 [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI)（`AGPL-3.0-only`）。

@@ -58,7 +58,7 @@ class MainActivity : Activity() {
         ABOUT,
     }
 
-    private enum class Transition { NONE, PUSH, POP, FADE }
+    private enum class Transition { NONE, PUSH, POP, FADE, FADE_PREV, SWAP }
 
     private val backStack = ArrayDeque<Page>()
     private val scrollPositions = IntArray(Page.entries.size)
@@ -373,7 +373,7 @@ class MainActivity : Activity() {
                     },
                     onFilterChanged = { next ->
                         tableFilter = next
-                        rerender()
+                        replacePage(Page.PERIODIC_GRID, Transition.SWAP)
                     },
                     onCrownAxisChanged = { next -> crownAxis = next },
                     onShowDialog = ::trackDialog,
@@ -393,7 +393,7 @@ class MainActivity : Activity() {
                 onBrowseModeChanged = { next ->
                     browseMode = next
                     scrollPositions[Page.PERIODIC_LIST.ordinal] = 0
-                    rerender()
+                    replacePage(Page.PERIODIC_LIST, Transition.SWAP)
                 },
                 onElementClick = { el ->
                     selectedElementZ = el.z
@@ -413,9 +413,11 @@ class MainActivity : Activity() {
                     contentWidthDp = widthDp,
                     onBack = ::navigateBack,
                     onNavigateElement = { nextZ ->
-                        selectedElementZ = nextZ.coerceIn(1, 118)
+                        val targetZ = nextZ.coerceIn(1, 118)
+                        val trans = if (targetZ < selectedElementZ) Transition.FADE_PREV else Transition.FADE
+                        selectedElementZ = targetZ
                         scrollPositions[Page.ELEMENT_DETAIL.ordinal] = 0
-                        replacePage(Page.ELEMENT_DETAIL, Transition.FADE)
+                        replacePage(Page.ELEMENT_DETAIL, trans)
                     },
                     onOpenEquationsForElement = { sym ->
                         eqElementFilter = sym
@@ -465,12 +467,12 @@ class MainActivity : Activity() {
                 onGroupSelected = { g ->
                     selectedEqGroup = g
                     scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
-                    rerender()
+                    replacePage(Page.EQUATIONS_LIST, Transition.SWAP)
                 },
                 onClearElementFilter = {
                     eqElementFilter = null
                     scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
-                    rerender()
+                    replacePage(Page.EQUATIONS_LIST, Transition.SWAP)
                 },
                 onEquationClick = { eq ->
                     selectedEqId = eq.id
@@ -493,7 +495,7 @@ class MainActivity : Activity() {
                 onTabChanged = { tab ->
                     ionFilterTab = tab
                     scrollPositions[Page.IONS_LIST.ordinal] = 0
-                    rerender()
+                    replacePage(Page.IONS_LIST, Transition.SWAP)
                 },
                 onIonClick = { ion ->
                     selectedIonId = ion.id
@@ -533,16 +535,16 @@ class MainActivity : Activity() {
                 onBack = ::navigateBack,
                 onToggleMatrix = { m ->
                     solMatrixMode = m
-                    rerender()
+                    replacePage(Page.SOLUBILITY, Transition.SWAP)
                 },
                 onToggleAxis = { byCat ->
                     solByCation = byCat
                     solSelectedIdx = 0
-                    rerender()
+                    replacePage(Page.SOLUBILITY, Transition.SWAP)
                 },
                 onSelectIon = { idx ->
                     solSelectedIdx = idx
-                    rerender()
+                    replacePage(Page.SOLUBILITY, Transition.SWAP)
                 },
                 onMatrixCreated = { currentMatrix = it },
                 onShowCellInfo = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() },
@@ -610,6 +612,17 @@ class MainActivity : Activity() {
                 ))
                 MiniTransitions.enterFadeSlide(nextView, tokens)
             }
+            Transition.FADE_PREV -> {
+                for (i in 0 until rootContainer.childCount) {
+                    MiniTransitions.cancelAndReset(rootContainer.getChildAt(i))
+                }
+                rootContainer.removeAllViews()
+                rootContainer.addView(nextView, FrameLayout.LayoutParams(
+                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
+                ))
+                MiniTransitions.enterFadeSlide(nextView, tokens, fromRight = false)
+            }
+            Transition.SWAP -> MiniTransitions.swapContent(rootContainer, nextView, tokens)
         }
 
         updateSystemBarAppearance()

@@ -344,6 +344,7 @@ class PeriodicTableView(
         val worldX = (focusX - offsetX) / startScale
         val worldY = (focusY - offsetY) / startScale
         zoomAnimator = ValueAnimator.ofFloat(startScale, targetScale).apply {
+            // MiniUI 0.2.0-Beta keeps schemaVersion 2 without pageSwitchMs; reuse dialogEnterMs (160ms) for snappy zoom.
             duration = tokens.motion.dialogEnterMs.toLong()
             interpolator = MiniTransitions.interpolator(tokens.motion.standardEasing)
             addUpdateListener { anim ->
@@ -388,6 +389,7 @@ class PeriodicTableView(
     private fun maxScrollY(): Float = max(0f, contentHeightUnscaled() * scale - height)
 
     private fun clampOffsets() {
+        if (width <= 0 || height <= 0) return
         val cw = contentWidthUnscaled() * scale
         val ch = contentHeightUnscaled() * scale
         offsetX = if (cw <= width) (width - cw) * 0.5f else offsetX.coerceIn(width - cw, 0f)
