@@ -208,8 +208,8 @@ internal object ChemistryPages {
             }
             if (res.equations.isNotEmpty()) {
                 resultsBox.addView(ui.sectionHeader("${context.getString(R.string.search_section_equations)} (${res.equations.size})"), fullWidth())
-                res.equations.take(25).forEach { eq ->
-                    resultsBox.addView(ui.row(eq.localizedTitle(isZh), eq.equation) { onOpenEquation(eq) }, fullWidth())
+                res.equations.take(30).forEach { eq ->
+                    resultsBox.addView(ui.row(eq.localizedTitle(isZh), "${eq.equation}\n${eq.localizedTextbook(isZh)}") { onOpenEquation(eq) }, fullWidth())
                 }
             }
             if (res.ions.isNotEmpty()) {
@@ -244,55 +244,96 @@ internal object ChemistryPages {
         ui: MiniUi,
         repo: ChemistryRepository,
         isZh: Boolean,
+        selectedDomain: String,
         selectedGroup: String,
         elementSymbolFilter: String?,
+        organicGroupFilter: String?,
         contentWidthDp: Float,
         onBack: () -> Unit,
+        onDomainSelected: (String) -> Unit,
         onGroupSelected: (String) -> Unit,
-        onClearElementFilter: () -> Unit,
+        onClearFilter: () -> Unit,
         onEquationClick: (EquationItem) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
-        val title = if (elementSymbolFilter != null) {
-            "${context.getString(R.string.equations_title)} · $elementSymbolFilter"
-        } else {
-            context.getString(R.string.equations_title)
+        val organicFilterItem = organicGroupFilter?.let { repo.organicGroupsById[it] }
+        val title = when {
+            elementSymbolFilter != null -> "${context.getString(R.string.equations_title)} · $elementSymbolFilter"
+            organicFilterItem != null -> "${context.getString(R.string.equations_title)} · ${organicFilterItem.formula}"
+            else -> context.getString(R.string.equations_title)
         }
         val scaffold = ui.scrollPage(title, leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val c = ui.tokens.colors
 
-        if (elementSymbolFilter != null) {
+        if (elementSymbolFilter != null || organicGroupFilter != null) {
             body.addView(
-                ui.pill(context.getString(R.string.eq_all_groups) + " ✕", c.surface, c.accent, onClick = onClearElementFilter),
+                ui.pill(context.getString(R.string.eq_all_groups) + " ✕", c.surface, c.accent, onClick = onClearFilter),
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
             )
         } else {
-            val chips = ArrayList<View>()
-            chips.add(
+            val domains = listOf(
+                "all" to R.string.eq_domain_all,
+                "junior" to R.string.eq_domain_junior,
+                "inorganic" to R.string.eq_domain_inorganic,
+                "principle" to R.string.eq_domain_principle,
+                "organic" to R.string.eq_domain_organic,
+            )
+            val domainChips = domains.map { (key, res) ->
+                val active = selectedDomain == key
+                ui.pill(
+                    context.getString(res),
+                    if (active) c.accent else c.surface,
+                    if (active) c.onAccent else c.onSurface,
+                ) { onDomainSelected(key) }
+            }
+            body.addView(ui.chipStrip(domainChips), fullWidth())
+
+            val subChips = ArrayList<View>()
+            subChips.add(
                 ui.pill(
                     context.getString(R.string.eq_all_groups),
                     if (selectedGroup == "all") c.accent else c.surface,
                     if (selectedGroup == "all") c.onAccent else c.onSurface,
                 ) { onGroupSelected("all") }
             )
-            for ((gid, gzh, gen) in repo.equationGroups) {
-                val active = selectedGroup == gid
-                chips.add(
-                    ui.pill(
-                        if (isZh) gzh else gen,
-                        if (active) c.accent else c.surface,
-                        if (active) c.onAccent else c.onSurface,
-                    ) { onGroupSelected(gid) }
-                )
+            if (selectedDomain == "all") {
+                for ((tbZh, tbEn) in repo.equationTextbooks) {
+                    val key = "tb:$tbZh"
+                    val active = selectedGroup == key
+                    val shortLabel = if (isZh) tbZh.removePrefix("人教版") else tbEn.removePrefix("PEP ")
+                    subChips.add(
+                        ui.pill(
+                            shortLabel,
+                            if (active) c.accent else c.surface,
+                            if (active) c.onAccent else c.onSurface,
+                        ) { onGroupSelected(key) }
+                    )
+                }
+            } else {
+                for ((gid, gzh, gen) in repo.equationGroupsForDomain(selectedDomain)) {
+                    val active = selectedGroup == gid
+                    subChips.add(
+                        ui.pill(
+                            if (isZh) gzh else gen,
+                            if (active) c.accent else c.surface,
+                            if (active) c.onAccent else c.onSurface,
+                        ) { onGroupSelected(gid) }
+                    )
+                }
             }
-            body.addView(ui.chipStrip(chips), fullWidth())
+            body.addView(ui.chipStrip(subChips), fullWidth())
         }
 
         val items = when {
             elementSymbolFilter != null -> repo.equationsForElement(elementSymbolFilter)
-            selectedGroup == "all" -> repo.equations
-            else -> repo.equations.filter { it.groupId == selectedGroup }
+            organicGroupFilter != null -> repo.equationsForOrganicGroup(organicGroupFilter)
+            selectedGroup.startsWith("tb:") -> {
+                val tbZh = selectedGroup.removePrefix("tb:")
+                repo.equationsForDomain(selectedDomain).filter { it.textbookZh == tbZh }
+            }
+            selectedGroup == "all" -> repo.equationsForDomain(selectedDomain)
+            else -> repo.equationsForDomain(selectedDomain).filter { it.groupId == selectedGroup }
         }
         if (items.isEmpty()) {
             body.addView(ui.status(MiniStatus.EMPTY, context.getString(R.string.no_results)), fullWidth())
@@ -302,7 +343,7 @@ internal object ChemistryPages {
         val cfg = context.resources.configuration
         val cols = adaptiveColumns(contentWidthDp, cfg.fontScale, cfg.isScreenRound, maxCols = 2)
         val rows = items.map { eq ->
-            ui.row(eq.localizedTitle(isZh), eq.equation) { onEquationClick(eq) }
+            ui.row(eq.localizedTitle(isZh), "${eq.equation}\n${eq.localizedTextbook(isZh)}") { onEquationClick(eq) }
         }
         if (cols <= 1) rows.forEach { body.addView(it, fullWidth()) } else ui.addResponsiveGrid(body, rows, cols, 6)
         return scaffold.page to scaffold.scroll
@@ -311,9 +352,12 @@ internal object ChemistryPages {
     fun buildEquationDetailPage(
         context: Context,
         ui: MiniUi,
+        repo: ChemistryRepository,
         eq: EquationItem,
         isZh: Boolean,
         onBack: () -> Unit,
+        onOpenElement: (ElementItem) -> Unit,
+        onOpenOrganic: (OrganicGroupItem) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
         val copyBtn = ui.iconButton(context.getDrawable(R.drawable.ic_copy)!!, context.getString(R.string.eq_copy)) {
@@ -326,6 +370,7 @@ internal object ChemistryPages {
         val scaffold = ui.scrollPage(eq.localizedTitle(isZh), action = copyBtn, leadingAction = backBtn)
         val body = scaffold.body
         val c = ui.tokens.colors
+        val isLight = !ui.tokens.isDark
 
         body.addView(ui.card().apply {
             addView(ui.makeText(context.getString(R.string.eq_molecular), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
@@ -344,10 +389,40 @@ internal object ChemistryPages {
         }, fullWidth())
 
         body.addView(ui.card().apply {
+            val tb = eq.localizedTextbook(isZh)
+            if (tb.isNotEmpty()) {
+                addView(ui.kvRow(context.getString(R.string.eq_textbook), tb, c.accent))
+            }
+            addView(ui.kvRow(context.getString(R.string.eq_category), eq.localizedGroup(isZh)))
             addView(ui.kvRow(context.getString(R.string.eq_conditions), eq.localizedConditions(isZh)))
             addView(ui.kvRow(context.getString(R.string.eq_type), eq.localizedType(isZh)))
             addView(ui.kvStacked(context.getString(R.string.eq_phenomenon), eq.localizedPhenomenon(isZh)))
         }, fullWidth())
+
+        val linkedOrganic = eq.organicGroups.mapNotNull { repo.organicGroupsById[it] }
+        if (linkedOrganic.isNotEmpty()) {
+            val bg = if (isLight) 0xFFE1F5EA.toInt() else 0xFF1B3529.toInt()
+            val fg = if (isLight) 0xFF145232.toInt() else 0xFFC2F0D8.toInt()
+            body.addView(ui.sectionHeader(context.getString(R.string.eq_related_organic)), fullWidth())
+            body.addView(
+                ui.chipStrip(linkedOrganic.map { og ->
+                    ui.pill("${og.localizedName(isZh)} ${og.formula}", bg, fg) { onOpenOrganic(og) }
+                }),
+                fullWidth(),
+            )
+        }
+
+        val linkedElements = eq.elements.mapNotNull { repo.elementsBySymbol[it] }
+        if (linkedElements.isNotEmpty()) {
+            body.addView(ui.sectionHeader(context.getString(R.string.eq_related_elements)), fullWidth())
+            body.addView(
+                ui.chipStrip(linkedElements.map { el ->
+                    val style = ThemePalette.categoryStyle(el.category, isLight)
+                    ui.pill("${el.symbol} ${el.localizedName(isZh)}", style.fill, style.text) { onOpenElement(el) }
+                }),
+                fullWidth(),
+            )
+        }
         return scaffold.page to scaffold.scroll
     }
 
@@ -456,9 +531,10 @@ internal object ChemistryPages {
         val bg = if (isLight) 0xFFE1F5EA.toInt() else 0xFF1B3529.toInt()
         val fg = if (isLight) 0xFF145232.toInt() else 0xFFC2F0D8.toInt()
         val rows = repo.organicGroups.map { g ->
+            val eqCount = repo.equationsForOrganicGroup(g.id).size
             ui.itemRow(
                 g.localizedName(isZh),
-                "${g.formula} · ${g.groupMass}",
+                "${g.formula} · ${context.getString(R.string.eq_count, eqCount)}",
                 leading = ui.badgeBox(g.formula, bg, fg, widthDp = 56, heightDp = 36),
             ) { onGroupClick(g) }
         }
@@ -471,9 +547,12 @@ internal object ChemistryPages {
     fun buildOrganicDetailPage(
         context: Context,
         ui: MiniUi,
+        repo: ChemistryRepository,
         org: OrganicGroupItem,
         isZh: Boolean,
         onBack: () -> Unit,
+        onOpenEquationsForOrganic: (String) -> Unit,
+        onOpenEquation: (EquationItem) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
         val scaffold = ui.scrollPage(org.localizedName(isZh), leadingAction = backBtn)
@@ -495,6 +574,26 @@ internal object ChemistryPages {
             addView(ui.kvStacked(context.getString(R.string.org_uses), org.localizedUses(isZh)))
             addView(ui.kvStacked(context.getString(R.string.org_hazards), org.localizedHazards(isZh), c.danger))
         }, fullWidth())
+
+        val relatedEqs = repo.equationsForOrganicGroup(org.id)
+        if (relatedEqs.isNotEmpty()) {
+            body.addView(ui.sectionHeader(context.getString(R.string.section_related)), fullWidth())
+            body.addView(
+                ui.button(
+                    context.getString(R.string.org_related_equations, relatedEqs.size),
+                    MiniButtonStyle.SECONDARY,
+                ) { onOpenEquationsForOrganic(org.id) },
+                fullWidth(),
+            )
+            relatedEqs.take(3).forEach { eq ->
+                body.addView(
+                    ui.row(eq.localizedTitle(isZh), "${eq.equation}\n${eq.localizedTextbook(isZh)}") {
+                        onOpenEquation(eq)
+                    },
+                    fullWidth(),
+                )
+            }
+        }
         return scaffold.page to scaffold.scroll
     }
 
@@ -924,6 +1023,7 @@ internal object ChemistryPages {
     fun buildAboutPage(
         context: Context,
         ui: MiniUi,
+        repo: ChemistryRepository,
         prefs: Prefs,
         onBack: () -> Unit,
         onShowDialog: (Dialog) -> Unit,
@@ -960,7 +1060,11 @@ internal object ChemistryPages {
             addView(ui.makeText(context.getString(R.string.about_origin), ui.tokens.dimensions.bodySp, c.onSurface).apply {
                 setLineSpacing(context.dp(2).toFloat(), 1f)
             }, fullWidth())
-            addView(ui.makeText(context.getString(R.string.about_data_note), ui.tokens.dimensions.captionSp, c.muted).apply {
+            addView(ui.makeText(
+                context.getString(R.string.about_data_note, repo.equations.size, repo.ions.size, repo.organicGroups.size),
+                ui.tokens.dimensions.captionSp,
+                c.muted,
+            ).apply {
                 setLineSpacing(context.dp(2).toFloat(), 1f)
             }, fullWidth())
         }, fullWidth())

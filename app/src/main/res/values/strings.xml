@@ -150,12 +150,21 @@
     <string name="eq_molecular">Molecular Equation</string>
     <string name="eq_ionic">Net Ionic Equation</string>
     <string name="eq_ionic_na">Not applicable (solid/gas/molecular reaction)</string>
+    <string name="eq_textbook">Textbook</string>
+    <string name="eq_category">Category</string>
     <string name="eq_conditions">Conditions</string>
     <string name="eq_type">Reaction Type</string>
     <string name="eq_phenomenon">Observations</string>
     <string name="eq_count">%1$d reactions</string>
     <string name="eq_copy">Copy equation</string>
     <string name="eq_all_groups">All</string>
+    <string name="eq_domain_all">All</string>
+    <string name="eq_domain_junior">Junior</string>
+    <string name="eq_domain_inorganic">Inorganic</string>
+    <string name="eq_domain_principle">Principles</string>
+    <string name="eq_domain_organic">Organic</string>
+    <string name="eq_related_organic">Functional Groups</string>
+    <string name="eq_related_elements">Elements</string>
 
     <!-- Ions -->
     <string name="ions_title">Ion Inspection</string>
@@ -180,6 +189,7 @@
     <string name="org_test">Identification Test</string>
     <string name="org_uses">Common Uses</string>
     <string name="org_hazards">Safety Notes</string>
+    <string name="org_related_equations">View all equations (%1$d)</string>
 
     <!-- Solubility -->
     <string name="solubility_title">Solubility Table</string>
@@ -258,7 +268,7 @@
     <string name="about_miniui">Built with MiniUI 0.2.0-Beta (AGPL-3.0-only)</string>
     <string name="about_license">License: GNU AGPL-3.0-only</string>
     <string name="about_origin">Rewritten and scientifically audited from the discontinued open-source Wear Periodic Table (腕上周期表) concept.</string>
-    <string name="about_data_note">All 118 element properties, 77 equations, and 26 ion tests were verified and expanded with balanced stoichiometry.</string>
+    <string name="about_data_note">All 118 element properties, %1$d equations, %2$d ion tests, and %3$d organic groups were verified with balanced stoichiometry.</string>
     <string name="muyu_title">Wooden Fish</string>
     <string name="muyu_tap">Tap for +1 Merit</string>
     <string name="muyu_merit">Merit: %1$d</string>

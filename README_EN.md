@@ -11,9 +11,9 @@ MiniElement is a fully offline periodic table and chemistry companion built for 
   - Hardware-accelerated 2D canvas (18 × 7 IUPAC layout + La/Ac block) with `OverScroller` inertial fling, pinch/button zoom, double-tap fit, and category/radioactivity filters.
   - Grouped list browsing (All, Category, Period, Group, Block, Phase at STP).
   - Rich element details: static vector Bohr shell diagram, noble-gas & full electron configurations, oxidation states, physical/atomic constants, discovery year, bilingual summaries, and linked equations.
-- **Chemical Equations (77 Verified)**: Mathematically checked for atom and charge balance, grouped across Na, Al, Fe, Cu, N, S, Cl, C/Si, and classic reactions.
+- **Chemical Equations (349 Verified)**: Covers core mainland China PEP Junior High (9A/9B) and Senior High (Books 1/2, Selective 1/2/3) textbook reactions (180 inorganic, 32 principles/electrochemistry, 137 organic), verified for atom, charge, and polymer repeat-unit balance. Includes two-tier filtering (All / Junior / Inorganic / Principles / Organic + textbook volume or topic group) and textbook tags.
 - **Ion Inspection Tests (26 Ions)**: Reagents, observations, flame test colors, interference notes, and verified equations.
-- **Organic Functional Groups (18 Groups)**: Formula, structure, molar mass, polarity, solubility, typical reactions, lab identification tests, and safety notes.
+- **Organic Functional Groups (20 Groups)**: Added alkanes and acid anhydrides alongside formula, structure, molar mass, polarity, solubility, typical reactions, lab identification tests, safety notes, and linked equations.
 - **Solubility Table**: Ion lookup mode plus a 2D pannable matrix with frozen row/column headers (room temperature ~20°C).
 - **Molar Mass Calculator**: Recursive-descent formula parser supporting `()`, `[]`, hydrates (`·`/`.`), and Unicode subscripts (`₀`–`₉`) with mass-percentage breakdown.
 - **Reference Sheet**: Metal reactivity series, flame tests, pH indicators, and fundamental constants.
@@ -22,6 +22,7 @@ MiniElement is a fully offline periodic table and chemistry companion built for 
 - **Dark & Light Themes + Bilingual UI**: OLED-first dark mode and complete light mode (plus Follow System); category and solubility badges verified for WCAG AA (≥ 4.5:1) contrast. Complete English & Simplified Chinese localization with in-app switcher.
 - **Performance & Targets**: `minSdk 23` (Android 6.0), `targetSdk 30` (Android 11), compatible with `armeabi-v7a` and `arm64-v8a` (pure Kotlin/Framework APK, zero native `.so` bloat). Zero idle redraws and elapsed-time animations supporting both 60Hz and 120Hz displays.
 - **0.0.2-Beta Motion Upgrade**: Upgraded to `MiniUI 0.2.0-Beta` (`standardEasing` for pop/fullscreen-dialog exit and `push`/`pop` child cleanup + Z-order hardening), added `FADE_PREV` so previous-element navigation slides in from the left, and switched solubility/filter/group transitions to `MiniTransitions.swapContent`.
+- **0.0.3-Beta PEP Curriculum & Cross-Links**: Expanded to **349** verified PEP equations and **20** organic functional groups with two-tier domain/textbook/topic filtering, enriched search (textbook, reaction type, observations, functional group names), and bidirectional Equation ⇄ Functional Group / Element cross-links.
 
 ## Build
 

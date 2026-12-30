@@ -74,6 +74,10 @@ data class ElementItem(
 
 data class EquationItem(
     val id: String,
+    val domain: String,
+    val stage: String,
+    val textbookZh: String,
+    val textbookEn: String,
     val groupId: String,
     val groupZh: String,
     val groupEn: String,
@@ -88,7 +92,9 @@ data class EquationItem(
     val typeZh: String,
     val typeEn: String,
     val elements: List<String>,
+    val organicGroups: List<String>,
 ) {
+    fun localizedTextbook(isZh: Boolean): String = if (isZh) textbookZh else textbookEn
     fun localizedGroup(isZh: Boolean): String = if (isZh) groupZh else groupEn
     fun localizedTitle(isZh: Boolean): String = if (isZh) titleZh else titleEn
     fun localizedConditions(isZh: Boolean): String = if (isZh) conditionsZh else conditionsEn

@@ -15,12 +15,31 @@ class ChemistryRepository private constructor(
     val elementsByNumber: Map<Int, ElementItem> = elements.associateBy { it.z }
     val elementsBySymbol: Map<String, ElementItem> = elements.associateBy { it.symbol }
     val atomicWeightsBySymbol: Map<String, Double> = elements.associate { it.symbol to it.massValue }
+    val organicGroupsById: Map<String, OrganicGroupItem> = organicGroups.associateBy { it.id }
     val equationGroups: List<Triple<String, String, String>> = equations
         .distinctBy { it.groupId }
         .map { Triple(it.groupId, it.groupZh, it.groupEn) }
+    val equationTextbooks: List<Pair<String, String>> = equations
+        .distinctBy { it.textbookZh }
+        .map { it.textbookZh to it.textbookEn }
+        .sortedBy { (tbZh, _) -> TEXTBOOK_ORDER.indexOf(tbZh).let { if (it < 0) 99 else it } }
 
     fun equationsForElement(symbol: String): List<EquationItem> =
         equations.filter { symbol in it.elements }
+
+    fun equationsForOrganicGroup(groupId: String): List<EquationItem> =
+        equations.filter { groupId in it.organicGroups }
+
+    fun equationsForDomain(domain: String): List<EquationItem> = when (domain) {
+        "junior" -> equations.filter { it.stage == "junior" }
+        "inorganic", "principle", "organic" -> equations.filter { it.domain == domain }
+        else -> equations
+    }
+
+    fun equationGroupsForDomain(domain: String): List<Triple<String, String, String>> =
+        equationsForDomain(domain)
+            .distinctBy { it.groupId }
+            .map { Triple(it.groupId, it.groupZh, it.groupEn) }
 
     fun search(rawQuery: String): SearchResults {
         val q = normalizeQuery(rawQuery)
@@ -44,13 +63,30 @@ class ChemistryRepository private constructor(
                 else -> 5
             }
         }
+        val deepMatch = q.length >= 2 || q.any { it.code > 127 }
         val matchedEquations = equations.filter { eq ->
             eq.titleZh.lowercase(Locale.ROOT).contains(q) ||
                 eq.titleEn.lowercase(Locale.ROOT).contains(q) ||
                 normalizeFormulaForSearch(eq.equation).contains(q) ||
                 normalizeFormulaForSearch(eq.ionicEquation).contains(q) ||
                 eq.groupZh.contains(q) ||
-                eq.groupEn.lowercase(Locale.ROOT).contains(q)
+                eq.groupEn.lowercase(Locale.ROOT).contains(q) ||
+                eq.textbookZh.contains(q) ||
+                eq.textbookEn.lowercase(Locale.ROOT).contains(q) ||
+                (deepMatch && (
+                    eq.typeZh.contains(q) ||
+                        eq.typeEn.lowercase(Locale.ROOT).contains(q) ||
+                        eq.phenomenonZh.contains(q) ||
+                        eq.phenomenonEn.lowercase(Locale.ROOT).contains(q) ||
+                        eq.organicGroups.any { oid ->
+                            val og = organicGroupsById[oid]
+                            og != null && (
+                                og.nameZh.contains(q) ||
+                                    og.nameEn.lowercase(Locale.ROOT).contains(q) ||
+                                    normalizeFormulaForSearch(og.formula).contains(q)
+                                )
+                        }
+                    ))
         }
         val matchedIons = ions.filter { ion ->
             normalizeFormulaForSearch(ion.ion).contains(q) ||
@@ -97,6 +133,16 @@ class ChemistryRepository private constructor(
         }
 
     companion object {
+        private val TEXTBOOK_ORDER = listOf(
+            "人教版九上",
+            "人教版九下",
+            "人教版必修1",
+            "人教版必修2",
+            "人教版选必1",
+            "人教版选必2",
+            "人教版选必3",
+        )
+
         @Volatile
         private var cached: ChemistryRepository? = null
 
@@ -178,9 +224,21 @@ class ChemistryRepository private constructor(
                 val elArr = o.getJSONArray("elements")
                 val els = ArrayList<String>(elArr.length())
                 for (j in 0 until elArr.length()) els.add(elArr.getString(j))
+                val orgArr = o.optJSONArray("organicGroups")
+                val orgIds = if (orgArr != null) {
+                    ArrayList<String>(orgArr.length()).also { out ->
+                        for (j in 0 until orgArr.length()) out.add(orgArr.getString(j))
+                    }
+                } else {
+                    emptyList()
+                }
                 list.add(
                     EquationItem(
                         id = o.getString("id"),
+                        domain = o.optString("domain", "inorganic"),
+                        stage = o.optString("stage", "senior"),
+                        textbookZh = o.optString("textbookZh", ""),
+                        textbookEn = o.optString("textbookEn", ""),
                         groupId = o.getString("groupId"),
                         groupZh = o.getString("groupZh"),
                         groupEn = o.getString("groupEn"),
@@ -195,6 +253,7 @@ class ChemistryRepository private constructor(
                         typeZh = o.getString("typeZh"),
                         typeEn = o.getString("typeEn"),
                         elements = els,
+                        organicGroups = orgIds,
                     )
                 )
             }

@@ -61,9 +61,47 @@ class ChemistryDataIntegrityTest {
         val organic = ChemistryRepository.parseOrganic(assetText("organic.json"))
         val ref = ChemistryRepository.parseReference(assetText("reference.json"))
 
-        assertTrue("Expected >= 70 equations", equations.size >= 70)
+        assertTrue("Expected >= 300 equations, got ${equations.size}", equations.size >= 300)
         assertTrue("Expected >= 25 ions", ions.size >= 25)
-        assertTrue("Expected >= 16 organic groups", organic.size >= 16)
+        assertTrue("Expected >= 20 organic groups, got ${organic.size}", organic.size >= 20)
+
+        val validElements = ChemistryRepository.parseElements(assetText("elements.json")).map { it.symbol }.toSet()
+        val validOrganic = organic.map { it.id }.toSet()
+        val validDomains = setOf("inorganic", "principle", "organic")
+        val validStages = setOf("junior", "senior")
+        val seenIds = HashSet<String>()
+        val linkedOrganicCounts = HashMap<String, Int>()
+
+        for (eq in equations) {
+            assertTrue("Duplicate equation id ${eq.id}", seenIds.add(eq.id))
+            assertTrue("Invalid domain ${eq.domain} for ${eq.id}", eq.domain in validDomains)
+            assertTrue("Invalid stage ${eq.stage} for ${eq.id}", eq.stage in validStages)
+            assertTrue("Missing textbookZh for ${eq.id}", eq.textbookZh.isNotBlank())
+            assertTrue("Missing textbookEn for ${eq.id}", eq.textbookEn.isNotBlank())
+            assertTrue("Missing elements for ${eq.id}", eq.elements.isNotEmpty())
+            for (sym in eq.elements) {
+                assertTrue("Unknown element '$sym' in ${eq.id}", sym in validElements)
+            }
+            for (oid in eq.organicGroups) {
+                assertTrue("Unknown organicGroup '$oid' in ${eq.id}", oid in validOrganic)
+                linkedOrganicCounts[oid] = (linkedOrganicCounts[oid] ?: 0) + 1
+            }
+        }
+        for (og in organic) {
+            val count = linkedOrganicCounts[og.id] ?: 0
+            assertTrue("Organic group '${og.id}' should link to >= 1 equation", count >= 1)
+        }
+        // All 7 PEP textbooks (9A, 9B, Book 1/2, Sel. 1/2/3) must be represented.
+        val textbooks = equations.map { it.textbookZh }.toSet()
+        assertEquals(
+            setOf("人教版九上", "人教版九下", "人教版必修1", "人教版必修2", "人教版选必1", "人教版选必2", "人教版选必3"),
+            textbooks,
+        )
+        // Regression checks on stoichiometry-corrected entries.
+        assertTrue(equations.first { it.id == "bp4" }.equation.contains("C₆H₁₁O₇NH₄"))
+        assertEquals("FeCl₂ + K₃[Fe(CN)₆] = KFe[Fe(CN)₆]↓ + 2KCl", equations.first { it.id == "fe18" }.equation)
+        assertTrue(equations.first { it.id == "ae8" }.equation.contains("2NaOH"))
+        assertTrue(equations.first { it.id == "cb5" }.equation.contains("4Ag↓"))
 
         // Regression check: SO4^2- must never contain the bogus NO3- Cu+H2SO4 equation.
         val so4 = ions.first { it.id == "so4_2minus" }

@@ -150,12 +150,21 @@
     <string name="eq_molecular">化学方程式</string>
     <string name="eq_ionic">离子方程式</string>
     <string name="eq_ionic_na">不适用（固相 / 气相 / 分子反应）</string>
+    <string name="eq_textbook">教材册次</string>
+    <string name="eq_category">所属专题</string>
     <string name="eq_conditions">反应条件</string>
     <string name="eq_type">反应类型</string>
     <string name="eq_phenomenon">实验现象</string>
     <string name="eq_count">%1$d 条反应</string>
     <string name="eq_copy">复制方程式</string>
     <string name="eq_all_groups">全部</string>
+    <string name="eq_domain_all">全部</string>
+    <string name="eq_domain_junior">初中</string>
+    <string name="eq_domain_inorganic">无机</string>
+    <string name="eq_domain_principle">原理</string>
+    <string name="eq_domain_organic">有机</string>
+    <string name="eq_related_organic">关联官能团</string>
+    <string name="eq_related_elements">涉及元素</string>
 
     <!-- Ions -->
     <string name="ions_title">离子检验</string>
@@ -180,6 +189,7 @@
     <string name="org_test">特征鉴别</string>
     <string name="org_uses">常见用途</string>
     <string name="org_hazards">安全提示</string>
+    <string name="org_related_equations">查看相关方程式（%1$d）</string>
 
     <!-- Solubility -->
     <string name="solubility_title">溶解性表</string>
@@ -258,7 +268,7 @@
     <string name="about_miniui">界面基于 MiniUI 0.2.0-Beta（AGPL-3.0-only）</string>
     <string name="about_license">开源协议：GNU AGPL-3.0-only</string>
     <string name="about_origin">基于已停更开源项目《腕上周期表》重构重写并全面纠错升级。</string>
-    <string name="about_data_note">全部 118 种元素简介与理化参数、77 条方程式与 26 种离子检验均经原子/电荷守恒校验并补全中英双语。</string>
+    <string name="about_data_note">全部 118 种元素简介与理化参数、%1$d 条方程式、%2$d 种离子检验与 %3$d 种有机官能团均经原子/电荷守恒校验并补全中英双语。</string>
     <string name="muyu_title">电子木鱼</string>
     <string name="muyu_tap">点击积攒功德 +1</string>
     <string name="muyu_merit">当前功德：%1$d</string>

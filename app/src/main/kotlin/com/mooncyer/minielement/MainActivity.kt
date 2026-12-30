@@ -89,8 +89,10 @@ class MainActivity : Activity() {
     private var savedTableViewport: FloatArray? = null
     private var browseMode = BrowseMode.ALL
     private var searchQuery = ""
+    private var selectedEqDomain = "all"
     private var selectedEqGroup = "all"
     private var eqElementFilter: String? = null
+    private var eqOrganicFilter: String? = null
     private var selectedEqId = "na1"
     private var ionFilterTab = 0
     private var selectedIonId = "fe_2plus"
@@ -144,8 +146,10 @@ class MainActivity : Activity() {
             savedTableViewport = savedInstanceState.getFloatArray("viewport")
             browseMode = savedInstanceState.getString("browse")?.let { runCatching { BrowseMode.valueOf(it) }.getOrNull() } ?: BrowseMode.ALL
             searchQuery = savedInstanceState.getString("search", "")
+            selectedEqDomain = savedInstanceState.getString("eq_domain", "all")
             selectedEqGroup = savedInstanceState.getString("eq_group", "all")
             eqElementFilter = savedInstanceState.getString("eq_el")
+            eqOrganicFilter = savedInstanceState.getString("eq_org")
             selectedEqId = savedInstanceState.getString("eq_id", "na1")
             ionFilterTab = savedInstanceState.getInt("ion_tab", 0)
             selectedIonId = savedInstanceState.getString("ion_id", "fe_2plus")
@@ -174,8 +178,10 @@ class MainActivity : Activity() {
         savedTableViewport?.let { outState.putFloatArray("viewport", it) }
         outState.putString("browse", browseMode.name)
         outState.putString("search", searchQuery)
+        outState.putString("eq_domain", selectedEqDomain)
         outState.putString("eq_group", selectedEqGroup)
         outState.putString("eq_el", eqElementFilter)
+        outState.putString("eq_org", eqOrganicFilter)
         outState.putString("eq_id", selectedEqId)
         outState.putInt("ion_tab", ionFilterTab)
         outState.putString("ion_id", selectedIonId)
@@ -344,6 +350,7 @@ class MainActivity : Activity() {
                 onOpenSearch = { navigateTo(Page.SEARCH) },
                 onOpenEquations = {
                     eqElementFilter = null
+                    eqOrganicFilter = null
                     navigateTo(Page.EQUATIONS_LIST)
                 },
                 onOpenIons = { navigateTo(Page.IONS_LIST) },
@@ -421,6 +428,7 @@ class MainActivity : Activity() {
                     },
                     onOpenEquationsForElement = { sym ->
                         eqElementFilter = sym
+                        eqOrganicFilter = null
                         scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
                         navigateTo(Page.EQUATIONS_LIST)
                     },
@@ -460,17 +468,26 @@ class MainActivity : Activity() {
                 ui = ui,
                 repo = data,
                 isZh = isZh,
+                selectedDomain = selectedEqDomain,
                 selectedGroup = selectedEqGroup,
                 elementSymbolFilter = eqElementFilter,
+                organicGroupFilter = eqOrganicFilter,
                 contentWidthDp = widthDp,
                 onBack = ::navigateBack,
+                onDomainSelected = { d ->
+                    selectedEqDomain = d
+                    selectedEqGroup = "all"
+                    scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
+                    replacePage(Page.EQUATIONS_LIST, Transition.SWAP)
+                },
                 onGroupSelected = { g ->
                     selectedEqGroup = g
                     scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
                     replacePage(Page.EQUATIONS_LIST, Transition.SWAP)
                 },
-                onClearElementFilter = {
+                onClearFilter = {
                     eqElementFilter = null
+                    eqOrganicFilter = null
                     scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
                     replacePage(Page.EQUATIONS_LIST, Transition.SWAP)
                 },
@@ -482,7 +499,24 @@ class MainActivity : Activity() {
             )
             Page.EQUATION_DETAIL -> {
                 val eq = data.equations.firstOrNull { it.id == selectedEqId } ?: data.equations.first()
-                ChemistryPages.buildEquationDetailPage(this, ui, eq, isZh, ::navigateBack)
+                ChemistryPages.buildEquationDetailPage(
+                    context = this,
+                    ui = ui,
+                    repo = data,
+                    eq = eq,
+                    isZh = isZh,
+                    onBack = ::navigateBack,
+                    onOpenElement = { el ->
+                        selectedElementZ = el.z
+                        scrollPositions[Page.ELEMENT_DETAIL.ordinal] = 0
+                        navigateTo(Page.ELEMENT_DETAIL)
+                    },
+                    onOpenOrganic = { org ->
+                        selectedOrganicId = org.id
+                        scrollPositions[Page.ORGANIC_DETAIL.ordinal] = 0
+                        navigateTo(Page.ORGANIC_DETAIL)
+                    },
+                )
             }
             Page.IONS_LIST -> ChemistryPages.buildIonsListPage(
                 context = this,
@@ -522,7 +556,25 @@ class MainActivity : Activity() {
             )
             Page.ORGANIC_DETAIL -> {
                 val org = data.organicGroups.firstOrNull { it.id == selectedOrganicId } ?: data.organicGroups.first()
-                ChemistryPages.buildOrganicDetailPage(this, ui, org, isZh, ::navigateBack)
+                ChemistryPages.buildOrganicDetailPage(
+                    context = this,
+                    ui = ui,
+                    repo = data,
+                    org = org,
+                    isZh = isZh,
+                    onBack = ::navigateBack,
+                    onOpenEquationsForOrganic = { orgId ->
+                        eqElementFilter = null
+                        eqOrganicFilter = orgId
+                        scrollPositions[Page.EQUATIONS_LIST.ordinal] = 0
+                        navigateTo(Page.EQUATIONS_LIST)
+                    },
+                    onOpenEquation = { eq ->
+                        selectedEqId = eq.id
+                        scrollPositions[Page.EQUATION_DETAIL.ordinal] = 0
+                        navigateTo(Page.EQUATION_DETAIL)
+                    },
+                )
             }
             Page.SOLUBILITY -> ChemistryPages.buildSolubilityPage(
                 context = this,
@@ -569,7 +621,7 @@ class MainActivity : Activity() {
                 onCrownChanged = ::rebuildCrownDispatcher,
                 onShowDialog = ::trackDialog,
             )
-            Page.ABOUT -> ChemistryPages.buildAboutPage(this, ui, prefs, ::navigateBack, ::trackDialog)
+            Page.ABOUT -> ChemistryPages.buildAboutPage(this, ui, data, prefs, ::navigateBack, ::trackDialog)
         }
 
         val nextView = pair.first
