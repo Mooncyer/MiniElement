@@ -2,20 +2,20 @@
 
 MiniElement 是一款专为 Android 智能手表设计的全离线化学知识查询工具，基于 [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI) 原生 Kotlin View 组件库重构重写。
 
-当前正式版本：**`0.0.3`**（`versionCode=4`，安装包约 `247K`，支持 `armeabi-v7a` / `arm64-v8a`，兼容 Android 6.0+ / 目标 Android 11）。
+当前正式版本：**`0.0.4`**（`versionCode=5`，安装包约 `259K`，支持 `armeabi-v7a` / `arm64-v8a`，兼容 Android 6.0+ / 目标 Android 11）。
 
 [English](README_EN.md)
 
 ## 下载与安装
 
-请前往本仓库 [Releases 页面](https://github.com/Mooncyer/MiniElement/releases/latest) 下载正式签名的 `MiniElement-0.0.3.apk` 与校验文件 `SHA256SUMS.txt`：
+请前往本仓库 [Releases 页面](https://github.com/Mooncyer/MiniElement/releases/latest) 下载正式签名的 `MiniElement-0.0.4.apk` 与校验文件 `SHA256SUMS.txt`：
 
 ```bash
 sha256sum -c SHA256SUMS.txt
-adb install -r MiniElement-0.0.3.apk
+adb install -r MiniElement-0.0.4.apk
 ```
 
-应用使用 PKCS#12 正式签名发布；从 `0.0.1-Beta` / `0.0.2-Beta` / `0.0.3-Beta` 审查包可直接覆盖升级安装，无需卸载。
+应用使用 PKCS#12 正式签名发布；从 `0.0.1-Beta` / `0.0.2-Beta` / `0.0.3` 可直接覆盖升级安装，无需卸载。
 
 ## 核心特性
 
@@ -40,6 +40,14 @@ adb install -r MiniElement-0.0.3.apk
 
 ## 版本更新记录
 
+- **0.0.4（正式版）**
+  - 基于真实智能手表（`OWW211`，`189dp × 248dp` 矩形屏 / Android 11）完成 UI/UX 全面审查与优化，符合《面向手表的应用基础开发规范》；
+  - 修正极窄屏响应式断点（`< 260dp` 强制单列，详情属性双卡 `>= 320dp` 才并排），彻底修复首页、元素列表、离子检验、有机官能团、方程式列表及元素详情的截断与竖排挤压；
+  - 新增中文应用名 **「周期表」**（英文保持 `MiniElement`），窄屏首页标题栏仅保留单一设置入口（完整无截断）；
+  - 周期表网格顶栏重构为 `[<] 元素周期表 [⋮]`（单点即用操作菜单），底栏按钮统一 `34dp` 且完整适配 `189dp` 零裁切；筛选弹窗升级为单点即用带 `✓` 勾选列表；
+  - 摩尔质量计算器复制操作移至顶栏，新增手表专用符号/下标快捷输入行，修复 `g/mol` 断行；综合检索新增一键清空与截断提示；溶解性矩阵底部改用内联实时状态栏替代易裁切 `Toast`；
+  - 补齐 `values-night` 与 API 29+ `forceDarkAllowed="false"` 防反色污染、`ContextThemeWrapper` 独立深浅组件包裹、左边缘滑动返回（避开交互画布/滑块/横滑条）、表冠边界守卫，以及全套徽标 WCAG AA（≥ 4.5:1）对比度单测；
+  - 方程式库二级筛选在窄屏收折为紧凑选择芯片，横向芯片栏接缝修复并带渐隐提示，Bohr 原子图按窄屏自适应缩放，关闭表冠开关时自动禁用关联子选项。
 - **0.0.3（正式版）**
   - 方程式库扩充至 **349 条**，完整覆盖人教版初中（九上/九下）与高中（必修 1/2、选必 1/2/3）核心教科书反应，并补充 37 条高频缺漏反应与 `bp4` / `fe18` / `abs11` 校正；
   - 有机官能团扩充至 **20 种**（新增烷烃与酸酐）；

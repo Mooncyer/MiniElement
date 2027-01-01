@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">MiniElement</string>
+    <string name="app_name">周期表</string>
     <string name="app_tagline">离线手表化学知识查询工具</string>
     <string name="back">返回</string>
     <string name="cancel">取消</string>
@@ -20,25 +20,29 @@
     <string name="search_section_ions">离子检验</string>
     <string name="search_section_organic">有机官能团</string>
     <string name="search_tip">试试输入 Fe、H₂O、SO₄、COOH、79 或 铁</string>
+    <string name="clear_search">清空检索词</string>
+    <string name="search_truncated">仅显示前 %1$d 条（共 %2$d 条）</string>
+    <string name="more_actions">更多操作</string>
+    <string name="clear_filter">清除筛选</string>
 
     <!-- Home -->
     <string name="open_periodic_table">元素周期表</string>
     <string name="home_section_tools">化学工具箱</string>
-    <string name="nav_periodic_sub">118 种元素 · 交互网格与分类列表</string>
+    <string name="nav_periodic_sub">118 种元素 · 网格与列表</string>
     <string name="nav_search">综合检索</string>
-    <string name="nav_search_sub">搜索元素、方程式、离子与官能团</string>
+    <string name="nav_search_sub">元素、方程式、离子与官能团</string>
     <string name="nav_equations">化学方程式</string>
-    <string name="nav_equations_sub">%1$d 条已配平校准反应</string>
+    <string name="nav_equations_sub">%1$d 条配平校准反应</string>
     <string name="nav_ions">离子检验</string>
-    <string name="nav_ions_sub">%1$d 种常见阴阳离子检验法</string>
+    <string name="nav_ions_sub">%1$d 种阴阳离子检验</string>
     <string name="nav_organic">有机官能团</string>
-    <string name="nav_organic_sub">%1$d 种官能团与鉴别试验</string>
+    <string name="nav_organic_sub">%1$d 种官能团与鉴别</string>
     <string name="nav_solubility">溶解性表</string>
-    <string name="nav_solubility_sub">离子反查与 20°C 完整矩阵</string>
+    <string name="nav_solubility_sub">离子反查与 20°C 矩阵</string>
     <string name="nav_calculator">摩尔质量计算</string>
-    <string name="nav_calculator_sub">支持括号、结晶水与质量分数</string>
+    <string name="nav_calculator_sub">括号、结晶水与占比</string>
     <string name="nav_reference">常用参考</string>
-    <string name="nav_reference_sub">金属活动性、指示剂、焰色与常数</string>
+    <string name="nav_reference_sub">活动性、指示剂与常数</string>
     <string name="nav_settings">设置</string>
     <string name="nav_about">关于</string>
 
@@ -56,6 +60,10 @@
     <string name="crown_axis_y">表冠: 纵向</string>
     <string name="crown_axis_x">表冠: 横向</string>
     <string name="crown_axis_zoom">表冠: 缩放</string>
+    <string name="crown_axis_y_short">纵</string>
+    <string name="crown_axis_x_short">横</string>
+    <string name="crown_axis_zoom_short">缩</string>
+    <string name="crown_axis_title">表冠控制轴</string>
     <string name="hint_grid_controls">拖动平移 · 双指或 ± 缩放 · 点击查看详情</string>
     <string name="hint_filter_active">筛选: %1$s</string>
     <string name="lanthanide_slot">57–71</string>
@@ -163,6 +171,10 @@
     <string name="eq_domain_inorganic">无机</string>
     <string name="eq_domain_principle">原理</string>
     <string name="eq_domain_organic">有机</string>
+    <string name="eq_filter_textbook">册次: %1$s ▾</string>
+    <string name="eq_filter_group">专题: %1$s ▾</string>
+    <string name="eq_select_textbook">选择教材册次</string>
+    <string name="eq_select_group">选择专题</string>
     <string name="eq_related_organic">关联官能团</string>
     <string name="eq_related_elements">涉及元素</string>
 
@@ -198,6 +210,8 @@
     <string name="sol_pick_cation">按阳离子 (+)</string>
     <string name="sol_pick_anion">按阴离子 (−)</string>
     <string name="sol_legend">溶 可溶 · 微 微溶 · 不 沉淀 · 挥 反应 · — 不存在</string>
+    <string name="sol_legend_short">溶/微/不/挥/—（点击查看）</string>
+    <string name="sol_tap_hint">点击表格查看溶解性详情</string>
     <string name="sol_code_s">溶</string>
     <string name="sol_code_ss">微</string>
     <string name="sol_code_i">不</string>
@@ -222,7 +236,9 @@
     <string name="calc_syntax_help">支持 ()、[]、结晶水(· 或 .)及下标(H₂O)</string>
     <string name="calc_error_empty">请输入化学式</string>
     <string name="calc_error_invalid">化学式有误：%1$s</string>
-    <string name="calc_count_atoms">%1$d 个原子 · %2$s g/mol</string>
+    <string name="calc_count_atoms">%1$d&#160;个 · %2$s&#160;g/&#8288;mol</string>
+    <string name="calc_backspace">退格</string>
+    <string name="calc_insert_desc">插入 %1$s</string>
 
     <!-- Reference Sheet -->
     <string name="ref_title">常用参考</string>
@@ -240,6 +256,7 @@
     <string name="theme_light">浅色</string>
     <string name="theme_system">跟随系统</string>
     <string name="gradient_buttons">深色主按钮冰蓝渐变</string>
+    <string name="gradient_buttons_dark_only">仅深色模式生效</string>
     <string name="fullscreen_dialogs">全屏确认弹窗</string>
     <string name="motion_enabled">页面转场动效</string>
     <string name="section_language">语言</string>

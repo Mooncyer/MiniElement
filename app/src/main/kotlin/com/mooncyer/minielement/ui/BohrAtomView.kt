@@ -43,14 +43,20 @@ class BohrAtomView(
 
     override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
         val density = resources.displayMetrics.density
-        val maxSize = (188f * density).toInt()
-        val desired = (156f * density).toInt()
+        val availW = if (MeasureSpec.getMode(widthMeasureSpec) == MeasureSpec.UNSPECIFIED) {
+            (156f * density).toInt()
+        } else {
+            MeasureSpec.getSize(widthMeasureSpec)
+        }
+        val narrow = availW < (210f * density)
+        val maxSize = ((if (narrow) 128f else 180f) * density).toInt()
+        val desired = ((if (narrow) 120f else 156f) * density).toInt()
         val w = when (MeasureSpec.getMode(widthMeasureSpec)) {
-            MeasureSpec.EXACTLY -> MeasureSpec.getSize(widthMeasureSpec)
-            MeasureSpec.AT_MOST -> min(MeasureSpec.getSize(widthMeasureSpec), maxSize)
+            MeasureSpec.EXACTLY -> availW
+            MeasureSpec.AT_MOST -> min(availW, maxSize)
             else -> desired
         }
-        val size = min(w, maxSize).coerceAtLeast((96f * density).toInt())
+        val size = min(w, maxSize).coerceAtLeast((92f * density).toInt())
         setMeasuredDimension(resolveSize(w, widthMeasureSpec), resolveSize(size, heightMeasureSpec))
     }
 

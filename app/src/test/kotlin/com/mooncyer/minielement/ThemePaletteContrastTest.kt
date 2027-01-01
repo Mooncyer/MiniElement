@@ -48,6 +48,17 @@ class ThemePaletteContrastTest {
                     ratio >= 4.5,
                 )
             }
+            val (orgBg, orgFg) = ThemePalette.organicBadgeColors(isLight)
+            assertTrue("Organic badge contrast too low (light=$isLight)", contrast(orgFg, orgBg) >= 4.5)
+            for (isCation in listOf(true, false)) {
+                val (ionBg, ionFg) = ThemePalette.ionBadgeColors(isCation, isLight)
+                assertTrue("Ion badge contrast too low (cation=$isCation, light=$isLight)", contrast(ionFg, ionBg) >= 4.5)
+            }
+            val tokens = ThemePalette.tokens(isLight)
+            for (tier in listOf("strong", "active", "ref", "other")) {
+                val (rBg, rFg) = ThemePalette.reactivityBadgeColors(tier, tokens)
+                assertTrue("Reactivity badge contrast too low (tier=$tier, light=$isLight)", contrast(rFg, rBg) >= 4.5)
+            }
         }
     }
 
@@ -56,8 +67,11 @@ class ThemePaletteContrastTest {
         assertEquals(1, adaptiveColumns(144f, 1.0f, isRound = true))
         assertEquals(1, adaptiveColumns(200f, 1.0f, isRound = true))
         assertEquals(1, adaptiveColumns(160f, 1.0f, isRound = false))
-        assertEquals(2, adaptiveColumns(200f, 1.0f, isRound = false))
-        assertEquals(1, adaptiveColumns(200f, 1.5f, isRound = false))
+        assertEquals(1, adaptiveColumns(189f, 1.0f, isRound = false))
+        assertEquals(1, adaptiveColumns(200f, 1.0f, isRound = false))
+        assertEquals(1, adaptiveColumns(259f, 1.0f, isRound = false))
+        assertEquals(2, adaptiveColumns(260f, 1.0f, isRound = false))
+        assertEquals(1, adaptiveColumns(260f, 1.5f, isRound = false))
         assertEquals(2, adaptiveColumns(380f, 1.0f, isRound = false))
         assertEquals(3, adaptiveColumns(640f, 1.0f, isRound = false))
         assertEquals(4, adaptiveColumns(900f, 1.0f, isRound = false))

@@ -40,6 +40,31 @@ object ThemePalette {
         }
     }
 
+    fun organicBadgeColors(isLight: Boolean): Pair<Int, Int> = if (isLight) {
+        0xFFE1F5EA.toInt() to 0xFF145232.toInt()
+    } else {
+        0xFF1B3529.toInt() to 0xFFC2F0D8.toInt()
+    }
+
+    fun ionBadgeColors(isCation: Boolean, isLight: Boolean): Pair<Int, Int> = if (isCation) {
+        if (isLight) 0xFFE3EEFD.toInt() to 0xFF1B3E78.toInt()
+        else 0xFF1E2D3D.toInt() to 0xFFD2E6FF.toInt()
+    } else {
+        if (isLight) 0xFFFCE4E8.toInt() to 0xFF7D1D2B.toInt()
+        else 0xFF422128.toInt() to 0xFFFFCFD6.toInt()
+    }
+
+    fun reactivityBadgeColors(tier: String, tokens: MiniTokens): Pair<Int, Int> {
+        val isLight = !tokens.isDark
+        val c = tokens.colors
+        return when (tier) {
+            "strong" -> if (isLight) 0xFFFCE4E8.toInt() to 0xFF7D1D2B.toInt() else 0xFF422128.toInt() to 0xFFFFCFD6.toInt()
+            "active" -> if (isLight) 0xFFE3EEFD.toInt() to 0xFF1B3E78.toInt() else 0xFF1E2D3D.toInt() to 0xFFD2E6FF.toInt()
+            "ref" -> c.accent to c.onAccent
+            else -> c.surface to c.onSurface
+        }
+    }
+
     fun solubilityColors(code: String, isLight: Boolean): Pair<Int, Int> = if (!isLight) {
         when (code) {
             "S" -> 0xFF1B382B.toInt() to 0xFFB8F0D2.toInt()

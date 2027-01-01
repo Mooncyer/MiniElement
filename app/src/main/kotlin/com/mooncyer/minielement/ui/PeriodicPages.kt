@@ -2,15 +2,21 @@ package com.mooncyer.minielement.ui
 
 import android.app.Dialog
 import android.content.Context
+import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
+import android.view.HapticFeedbackConstants
 import android.view.View
-import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.FrameLayout
+import android.widget.ImageButton
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
@@ -37,6 +43,8 @@ internal object PeriodicPages {
         initialCrownAxis: CrownAxis,
         savedViewport: FloatArray?,
         dialogStyle: MiniConfirmStyle,
+        motionEnabled: Boolean,
+        contentWidthDp: Float,
         onBack: () -> Unit,
         onSwitchToList: () -> Unit,
         onElementClick: (ElementItem) -> Unit,
@@ -47,76 +55,243 @@ internal object PeriodicPages {
     ): View {
         val root = ui.page()
         val c = ui.tokens.colors
-
-        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
-        val listBtn = ui.iconButton(context.getDrawable(R.drawable.ic_list)!!, context.getString(R.string.switch_to_list), onSwitchToList)
-        val filterBtn = ui.iconButton(context.getDrawable(R.drawable.ic_filter)!!, context.getString(R.string.filter)) {
-            showFilterDialog(context, ui, initialFilter, dialogStyle, onFilterChanged, onShowDialog)
-        }
-        val headerActions = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            addView(filterBtn)
-            addView(listBtn)
-        }
-        root.addView(ui.header(context.getString(R.string.table_title), action = headerActions, leadingAction = backBtn, maxLines = 1), fullWidth())
-
-        if (initialFilter != TableFilter.ALL) {
-            val fLabel = filterTitle(context, initialFilter)
-            root.addView(
-                ui.makeText(context.getString(R.string.hint_filter_active, fLabel), ui.tokens.dimensions.captionSp, c.accent, true).apply {
-                    setPaddingRelative(context.dp(8), 0, context.dp(8), context.dp(2))
-                },
-                fullWidth(),
-            )
-        }
+        val narrow = isNarrowWatch(contentWidthDp)
 
         val table = PeriodicTableView(context, repo.elements, ui.tokens, isZh, onElementClick).apply {
             id = R.id.periodic_canvas
             activeFilter = initialFilter
             crownAxis = initialCrownAxis
+            this.motionEnabled = motionEnabled
             restoreViewportState(savedViewport)
         }
         onTableCreated(table)
-        val frame = FrameLayout(context).apply {
-            addView(table, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
-        }
-        root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
 
-        // Compact bottom control bar (horizontally scrollable for 200dp round watch safety).
         var axis = initialCrownAxis
-        fun axisText(a: CrownAxis) = context.getString(
+        fun axisTextLong(a: CrownAxis) = context.getString(
             when (a) {
                 CrownAxis.Y -> R.string.crown_axis_y
                 CrownAxis.X -> R.string.crown_axis_x
                 CrownAxis.ZOOM -> R.string.crown_axis_zoom
             }
         )
+        fun axisTextShort(a: CrownAxis) = when (a) {
+            CrownAxis.Y -> "↕ ${context.getString(R.string.crown_axis_y_short)}"
+            CrownAxis.X -> "↔ ${context.getString(R.string.crown_axis_x_short)}"
+            CrownAxis.ZOOM -> "± ${context.getString(R.string.crown_axis_zoom_short)}"
+        }
+
         lateinit var axisPill: TextView
-        axisPill = ui.pill(axisText(axis), fillColor = c.surface, textColor = c.accent) {
+        fun cycleAxis() {
             axis = when (axis) {
                 CrownAxis.Y -> CrownAxis.X
                 CrownAxis.X -> CrownAxis.ZOOM
                 CrownAxis.ZOOM -> CrownAxis.Y
             }
             table.crownAxis = axis
-            axisPill.text = axisText(axis)
+            axisPill.text = if (narrow) axisTextShort(axis) else axisTextLong(axis)
+            axisPill.contentDescription = axisTextLong(axis)
             onCrownAxisChanged(axis)
         }
-        val controls = ui.chipStrip(
-            listOf(
-                ui.iconButton(context.getDrawable(R.drawable.ic_zoom_out)!!, context.getString(R.string.zoom_out)) { table.zoomOut() },
-                ui.iconButton(context.getDrawable(R.drawable.ic_zoom_in)!!, context.getString(R.string.zoom_in)) { table.zoomIn() },
-                ui.iconButton(context.getDrawable(R.drawable.ic_fit)!!, context.getString(R.string.zoom_fit)) { table.fitTable() },
-                axisPill,
-            )
-        ).apply {
-            setPaddingRelative(context.dp(6), context.dp(2), context.dp(6), context.dp(2))
+
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val headerAction: View = if (narrow) {
+            // Option A: Keep full title legible on 189dp watches; group secondary actions into a single overflow menu.
+            ui.iconButton(context.getDrawable(R.drawable.ic_more)!!, context.getString(R.string.more_actions)) {
+                showGridActionsDialog(
+                    context = context,
+                    ui = ui,
+                    currentFilter = initialFilter,
+                    currentAxis = axis,
+                    style = dialogStyle,
+                    onOpenFilter = {
+                        showFilterDialog(context, ui, initialFilter, dialogStyle, onFilterChanged, onShowDialog)
+                    },
+                    onSwitchToList = onSwitchToList,
+                    onFit = { table.fitTable() },
+                    onPickAxis = { next ->
+                        axis = next
+                        table.crownAxis = next
+                        axisPill.text = if (narrow) axisTextShort(next) else axisTextLong(next)
+                        axisPill.contentDescription = axisTextLong(next)
+                        onCrownAxisChanged(next)
+                    },
+                    onShowDialog = onShowDialog,
+                )
+            }
+        } else {
+            val listBtn = ui.iconButton(context.getDrawable(R.drawable.ic_list)!!, context.getString(R.string.switch_to_list), onSwitchToList)
+            val filterBtn = ui.iconButton(context.getDrawable(R.drawable.ic_filter)!!, context.getString(R.string.filter)) {
+                showFilterDialog(context, ui, initialFilter, dialogStyle, onFilterChanged, onShowDialog)
+            }
+            LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                addView(filterBtn)
+                addView(listBtn)
+            }
+        }
+        root.addView(ui.header(context.getString(R.string.table_title), action = headerAction, leadingAction = backBtn, maxLines = 1), fullWidth())
+
+        if (initialFilter != TableFilter.ALL) {
+            val fLabel = filterTitle(context, initialFilter)
+            val clearRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPaddingRelative(context.dp(6), 0, context.dp(6), context.dp(2))
+                addView(
+                    ui.pill(
+                        label = "${context.getString(R.string.hint_filter_active, fLabel)}  ×",
+                        fillColor = c.surface,
+                        textColor = c.accent,
+                        description = context.getString(R.string.clear_filter),
+                        minHeightDp = 32,
+                    ) { onFilterChanged(TableFilter.ALL) },
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
+                )
+            }
+            root.addView(clearRow, fullWidth())
+        }
+
+        val frame = FrameLayout(context).apply {
+            addView(table, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
+        }
+        root.addView(frame, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+
+        // Compact non-clipping bottom bar: strictly fits inside 189dp watches without horizontal scrolling.
+        axisPill = ui.pill(
+            label = if (narrow) axisTextShort(axis) else axisTextLong(axis),
+            fillColor = c.surface,
+            textColor = c.accent,
+            description = axisTextLong(axis),
+            minHeightDp = if (narrow) 34 else 36,
+            horizontalPadDp = if (narrow) 10 else 12,
+            onClick = ::cycleAxis,
+        )
+
+        val btnSizeDp = if (narrow) 34 else 36
+        val gapDp = if (narrow) 4 else 6
+        val controls = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            val vPad = context.dp(3)
+            val hPad = context.dp(4)
+            setPaddingRelative(hPad, vPad, hPad, vPad)
+
+            fun addCtrl(view: View, addGap: Boolean, fixedSizeDp: Int = 0, weight: Float = 0f) {
+                val lp = when {
+                    fixedSizeDp > 0 -> LinearLayout.LayoutParams(context.dp(fixedSizeDp), context.dp(fixedSizeDp))
+                    weight > 0f -> LinearLayout.LayoutParams(0, WRAP_CONTENT, weight)
+                    else -> LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                }
+                if (addGap) lp.marginStart = context.dp(gapDp)
+                addView(view, lp)
+            }
+
+            addCtrl(compactIconBtn(context, ui, R.drawable.ic_zoom_out, R.string.zoom_out, btnSizeDp) { table.zoomOut() }, addGap = false, fixedSizeDp = btnSizeDp)
+            addCtrl(compactIconBtn(context, ui, R.drawable.ic_zoom_in, R.string.zoom_in, btnSizeDp) { table.zoomIn() }, addGap = true, fixedSizeDp = btnSizeDp)
+            addCtrl(compactIconBtn(context, ui, R.drawable.ic_fit, R.string.zoom_fit, btnSizeDp) { table.fitTable() }, addGap = true, fixedSizeDp = btnSizeDp)
+            addCtrl(axisPill, addGap = true, weight = if (narrow) 1f else 0f)
         }
         root.addView(controls, fullWidth())
         return root
     }
 
+    private fun compactIconBtn(
+        context: Context,
+        ui: MiniUi,
+        drawableRes: Int,
+        descRes: Int,
+        sizeDp: Int,
+        onClick: () -> Unit,
+    ): ImageButton {
+        val c = ui.tokens.colors
+        val sizePx = context.dp(sizeDp)
+        val iconPx = context.dp(20)
+        val pad = ((sizePx - iconPx) / 2).coerceAtLeast(0)
+        val radius = sizePx / 2f
+        val base = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(c.surface)
+        }
+        val mask = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(Color.WHITE)
+        }
+        val desc = context.getString(descRes)
+        return ImageButton(context).apply {
+            minimumWidth = 0
+            minimumHeight = 0
+            layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+            setPadding(pad, pad, pad, pad)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            contentDescription = desc
+            if (Build.VERSION.SDK_INT >= 26) tooltipText = desc
+            setImageResource(drawableRes)
+            imageTintList = ColorStateList.valueOf(c.onSurface)
+            backgroundTintList = null
+            background = RippleDrawable(ColorStateList.valueOf(c.neutralRipple), base, mask).mutate()
+            stateListAnimator = null
+            elevation = 0f
+            isFocusable = true
+            setOnClickListener { onClick() }
+        }
+    }
+
+    private fun showGridActionsDialog(
+        context: Context,
+        ui: MiniUi,
+        currentFilter: TableFilter,
+        currentAxis: CrownAxis,
+        style: MiniConfirmStyle,
+        onOpenFilter: () -> Unit,
+        onSwitchToList: () -> Unit,
+        onFit: () -> Unit,
+        onPickAxis: (CrownAxis) -> Unit,
+        onShowDialog: (Dialog) -> Unit,
+    ) {
+        val ref = arrayOfNulls<Dialog>(1)
+        val filterLabel = if (currentFilter == TableFilter.ALL) {
+            context.getString(R.string.filter)
+        } else {
+            "${context.getString(R.string.filter)} · ${filterTitle(context, currentFilter)}"
+        }
+        val col = ui.column(ui.tokens.dimensions.spaceXs).apply {
+            addView(ui.itemRow(filterLabel, leading = ui.tintedIcon(R.drawable.ic_filter, ui.tokens.colors.accent)) {
+                ref[0]?.dismiss()
+                onOpenFilter()
+            }, fullWidth())
+            addView(ui.itemRow(context.getString(R.string.switch_to_list), leading = ui.tintedIcon(R.drawable.ic_list, ui.tokens.colors.accent)) {
+                ref[0]?.dismiss()
+                onSwitchToList()
+            }, fullWidth())
+            addView(ui.itemRow(context.getString(R.string.zoom_fit), leading = ui.tintedIcon(R.drawable.ic_fit, ui.tokens.colors.accent)) {
+                ref[0]?.dismiss()
+                onFit()
+            }, fullWidth())
+            addView(ui.sectionHeader(context.getString(R.string.crown_axis_title)), fullWidth())
+            listOf(
+                CrownAxis.Y to R.string.crown_axis_y,
+                CrownAxis.X to R.string.crown_axis_x,
+                CrownAxis.ZOOM to R.string.crown_axis_zoom,
+            ).forEach { (axis, labelRes) ->
+                addView(ui.selectionRow(context.getString(labelRes), axis == currentAxis) {
+                    ref[0]?.dismiss()
+                    onPickAxis(axis)
+                }, fullWidth())
+            }
+        }
+        val dialog = ui.dialog(
+            title = context.getString(R.string.table_title),
+            content = col,
+            actions = listOf(MiniAction(context.getString(R.string.close), MiniButtonStyle.SECONDARY) {}),
+            style = style,
+            canceledOnTouchOutside = true,
+        )
+        ref[0] = dialog
+        onShowDialog(dialog)
+    }
+
+    /** Single-tap-to-apply filter dialog (avoids burying OK/Cancel beneath 11 watch radio items). */
     private fun showFilterDialog(
         context: Context,
         ui: MiniUi,
@@ -125,21 +300,25 @@ internal object PeriodicPages {
         onSelect: (TableFilter) -> Unit,
         onShowDialog: (Dialog) -> Unit,
     ) {
-        val options = TableFilter.entries
-        val labels = options.map { filterTitle(context, it) }
-        var selected = options.indexOf(current).coerceAtLeast(0)
-        val radio = ui.radioGroup(labels, selected) { idx -> selected = idx }
+        val ref = arrayOfNulls<Dialog>(1)
+        val col = ui.column(ui.tokens.dimensions.spaceXs)
+        for (opt in TableFilter.entries) {
+            col.addView(
+                ui.selectionRow(filterTitle(context, opt), opt == current) {
+                    ref[0]?.dismiss()
+                    if (opt != current) onSelect(opt)
+                },
+                fullWidth(),
+            )
+        }
         val dialog = ui.dialog(
             title = context.getString(R.string.filter),
-            content = radio,
-            actions = listOf(
-                MiniAction(context.getString(R.string.ok), MiniButtonStyle.PRIMARY) {
-                    onSelect(options[selected])
-                },
-                MiniAction(context.getString(R.string.cancel), MiniButtonStyle.SECONDARY) {},
-            ),
+            content = col,
+            actions = listOf(MiniAction(context.getString(R.string.close), MiniButtonStyle.SECONDARY) {}),
             style = style,
+            canceledOnTouchOutside = true,
         )
+        ref[0] = dialog
         onShowDialog(dialog)
     }
 
@@ -173,7 +352,7 @@ internal object PeriodicPages {
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
         val gridBtn = ui.iconButton(context.getDrawable(R.drawable.ic_grid)!!, context.getString(R.string.switch_to_grid), onSwitchToGrid)
-        val scaffold = ui.scrollPage(context.getString(R.string.elements_list_title), action = gridBtn, leadingAction = backBtn)
+        val scaffold = ui.scrollPage(context.getString(R.string.elements_list_title), action = gridBtn, leadingAction = backBtn, maxLines = 1)
         val isLight = !ui.tokens.isDark
         val c = ui.tokens.colors
 
@@ -191,6 +370,7 @@ internal object PeriodicPages {
                 context.getString(res),
                 fillColor = if (active) c.accent else c.surface,
                 textColor = if (active) c.onAccent else c.onSurface,
+                selected = active,
             ) {
                 if (mode != browseMode) onBrowseModeChanged(mode)
             }
@@ -244,7 +424,7 @@ internal object PeriodicPages {
     ): View {
         val style = ThemePalette.categoryStyle(el.category, isLight)
         val badge = ui.badgeBox(el.symbol, style.fill, style.text, widthDp = 42, heightDp = 38)
-        val title = if (isZh) "${el.z}  ${el.zh} (${el.pinyin})" else "${el.z}  ${el.en}"
+        val title = if (isZh) "${el.z} ${el.zh} (${el.pinyin})" else "${el.z} ${el.en}"
         val radMark = if (el.radioactive) " ☢" else ""
         val subtitle = "${el.mass} · ${context.getString(ThemePalette.stateNameRes(el.state))}$radMark"
         return ui.itemRow(title, subtitle, leading = badge) { onElementClick(el) }
@@ -293,11 +473,11 @@ internal object PeriodicPages {
             }
             val symView = TextView(context).apply {
                 text = element.symbol
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 30f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, 28f)
                 setTextColor(catStyle.text)
                 setTypeface(typeface, Typeface.BOLD)
                 gravity = Gravity.CENTER
-                minWidth = context.dp(50)
+                minWidth = context.dp(46)
             }
             addView(symView, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                 marginEnd = context.dp(10)
@@ -305,7 +485,7 @@ internal object PeriodicPages {
             val infoCol = ui.column(2).apply {
                 val primaryName = if (isZh) "${element.zh}  ${element.pinyin}" else element.en
                 val secondaryName = if (isZh) element.en else "${element.zh} (${element.pinyin})"
-                addView(ui.makeText(primaryName, 18, catStyle.text, bold = true), fullWidth())
+                addView(ui.makeText(primaryName, 17, catStyle.text, bold = true), fullWidth())
                 addView(ui.makeText(secondaryName, ui.tokens.dimensions.captionSp, catStyle.text).apply { alpha = 0.88f }, fullWidth())
                 val catText = context.getString(ThemePalette.categoryNameRes(element.category))
                 val stateText = context.getString(ThemePalette.stateNameRes(element.state))
@@ -318,10 +498,14 @@ internal object PeriodicPages {
         // Prev / Next element quick navigation
         val navRow = LinearLayout(context).apply {
             gravity = Gravity.CENTER_VERTICAL
-            val prev = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.prev_element)) {
+            lateinit var prev: View
+            prev = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.prev_element)) {
+                prev.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 onNavigateElement(element.z - 1)
             }.apply { isEnabled = element.z > 1 }
-            val next = ui.iconButton(context.getDrawable(R.drawable.ic_forward)!!, context.getString(R.string.next_element)) {
+            lateinit var next: View
+            next = ui.iconButton(context.getDrawable(R.drawable.ic_forward)!!, context.getString(R.string.next_element)) {
+                next.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 onNavigateElement(element.z + 1)
             }.apply { isEnabled = element.z < 118 }
             addView(prev)
@@ -346,7 +530,7 @@ internal object PeriodicPages {
         // Bohr electron shells diagram
         body.addView(ui.sectionHeader(context.getString(R.string.section_shells)), fullWidth())
         val shellStr = element.shells.joinToString(" · ")
-        body.addView(ui.card().apply {
+        body.addView(ui.card(paddingDp = 10).apply {
             gravity = Gravity.CENTER_HORIZONTAL
             addView(
                 BohrAtomView(context, element.symbol, element.shells, ui.tokens, catStyle.badge).apply {
@@ -366,7 +550,7 @@ internal object PeriodicPages {
         }, fullWidth())
 
         val cfg = context.resources.configuration
-        val cols = adaptiveColumns(contentWidthDp, cfg.fontScale, cfg.isScreenRound, maxCols = 2)
+        val cols = if (!cfg.isScreenRound && cfg.fontScale <= 1.3f && contentWidthDp >= MIN_TWO_COLUMN_KV_WIDTH_DP) 2 else 1
 
         val atomicCard = ui.card().apply {
             addView(ui.kvRow(context.getString(R.string.prop_atomic_number), element.z.toString()))

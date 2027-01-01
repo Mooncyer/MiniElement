@@ -11,6 +11,8 @@ import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.view.inputmethod.EditorInfo
+import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.ScrollView
@@ -32,6 +34,11 @@ import java.util.Locale
 
 internal object ChemistryPages {
 
+    private fun hideIme(context: Context, view: View) {
+        val imm = context.getSystemService(Context.INPUT_METHOD_SERVICE) as? InputMethodManager ?: return
+        imm.hideSoftInputFromWindow(view.windowToken, 0)
+    }
+
     fun buildHomePage(
         context: Context,
         ui: MiniUi,
@@ -52,15 +59,16 @@ internal object ChemistryPages {
         val isLight = !ui.tokens.isDark
         val c = ui.tokens.colors
         val cfg = context.resources.configuration
-        val inlineNav = !cfg.isScreenRound && contentWidthDp >= 166f && cfg.fontScale <= 1.3f
+        // Per spec §3.1: place a second inline header icon only on wide rectangular screens.
+        val inlineNav = !cfg.isScreenRound && !isNarrowWatch(contentWidthDp) && cfg.fontScale <= 1.3f
 
-        val searchBtn = ui.iconButton(context.getDrawable(R.drawable.ic_search)!!, context.getString(R.string.search_title), onOpenSearch).apply {
-            id = R.id.nav_search
-        }
         val settingsBtn = ui.iconButton(context.getDrawable(R.drawable.ic_settings)!!, context.getString(R.string.nav_settings), onOpenSettings).apply {
             id = R.id.nav_settings
         }
         val headerAction = if (inlineNav) {
+            val searchBtn = ui.iconButton(context.getDrawable(R.drawable.ic_search)!!, context.getString(R.string.search_title), onOpenSearch).apply {
+                id = R.id.nav_search
+            }
             LinearLayout(context).apply {
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 addView(searchBtn)
@@ -175,18 +183,46 @@ internal object ChemistryPages {
         val scaffold = ui.scrollPage(context.getString(R.string.search_title), leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val isLight = !ui.tokens.isDark
+        val c = ui.tokens.colors
 
         val input = ui.textField(
             initialText = initialQuery,
             hint = context.getString(R.string.search_hint),
             singleLine = true,
             inputType = InputType.TYPE_CLASS_TEXT,
-        )
+        ).apply {
+            imeOptions = EditorInfo.IME_ACTION_SEARCH
+            setOnEditorActionListener { v, actionId, _ ->
+                if (actionId == EditorInfo.IME_ACTION_SEARCH || actionId == EditorInfo.IME_ACTION_DONE) {
+                    hideIme(context, v)
+                    true
+                } else {
+                    false
+                }
+            }
+        }
+        val clearBtn = ui.iconButton(context.getDrawable(R.drawable.ic_close)!!, context.getString(R.string.clear_search)) {
+            input.setText("")
+            input.requestFocus()
+        }.apply {
+            visibility = if (initialQuery.isNotEmpty()) View.VISIBLE else View.GONE
+        }
+        val inputRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            addView(input, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(clearBtn, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginStart = context.dp(4)
+            })
+        }
+
         val resultsBox = ui.column(ui.tokens.dimensions.spaceXs)
-        body.addView(input, fullWidth())
+        body.addView(inputRow, fullWidth())
         body.addView(resultsBox, fullWidth())
 
+        val cap = 30
         fun populate(query: String) {
+            clearBtn.visibility = if (query.isNotEmpty()) View.VISIBLE else View.GONE
             resultsBox.removeAllViews()
             if (query.isBlank()) {
                 resultsBox.addView(
@@ -202,14 +238,24 @@ internal object ChemistryPages {
             }
             if (res.elements.isNotEmpty()) {
                 resultsBox.addView(ui.sectionHeader("${context.getString(R.string.search_section_elements)} (${res.elements.size})"), fullWidth())
-                res.elements.take(30).forEach { el ->
+                res.elements.take(cap).forEach { el ->
                     resultsBox.addView(PeriodicPages.elementRow(context, ui, el, isZh, isLight, onOpenElement), fullWidth())
+                }
+                if (res.elements.size > cap) {
+                    resultsBox.addView(ui.makeText(context.getString(R.string.search_truncated, cap, res.elements.size), ui.tokens.dimensions.captionSp, c.muted).apply {
+                        setPaddingRelative(context.dp(12), 0, context.dp(12), context.dp(2))
+                    }, fullWidth())
                 }
             }
             if (res.equations.isNotEmpty()) {
                 resultsBox.addView(ui.sectionHeader("${context.getString(R.string.search_section_equations)} (${res.equations.size})"), fullWidth())
-                res.equations.take(30).forEach { eq ->
+                res.equations.take(cap).forEach { eq ->
                     resultsBox.addView(ui.row(eq.localizedTitle(isZh), "${eq.equation}\n${eq.localizedTextbook(isZh)}") { onOpenEquation(eq) }, fullWidth())
+                }
+                if (res.equations.size > cap) {
+                    resultsBox.addView(ui.makeText(context.getString(R.string.search_truncated, cap, res.equations.size), ui.tokens.dimensions.captionSp, c.muted).apply {
+                        setPaddingRelative(context.dp(12), 0, context.dp(12), context.dp(2))
+                    }, fullWidth())
                 }
             }
             if (res.ions.isNotEmpty()) {
@@ -249,11 +295,13 @@ internal object ChemistryPages {
         elementSymbolFilter: String?,
         organicGroupFilter: String?,
         contentWidthDp: Float,
+        dialogStyle: MiniConfirmStyle,
         onBack: () -> Unit,
         onDomainSelected: (String) -> Unit,
         onGroupSelected: (String) -> Unit,
         onClearFilter: () -> Unit,
         onEquationClick: (EquationItem) -> Unit,
+        onShowDialog: (Dialog) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
         val organicFilterItem = organicGroupFilter?.let { repo.organicGroupsById[it] }
@@ -265,10 +313,11 @@ internal object ChemistryPages {
         val scaffold = ui.scrollPage(title, leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val c = ui.tokens.colors
+        val narrow = isNarrowWatch(contentWidthDp)
 
         if (elementSymbolFilter != null || organicGroupFilter != null) {
             body.addView(
-                ui.pill(context.getString(R.string.eq_all_groups) + " ✕", c.surface, c.accent, onClick = onClearFilter),
+                ui.pill(context.getString(R.string.eq_all_groups) + "  ×", c.surface, c.accent, onClick = onClearFilter),
                 LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
             )
         } else {
@@ -285,44 +334,74 @@ internal object ChemistryPages {
                     context.getString(res),
                     if (active) c.accent else c.surface,
                     if (active) c.onAccent else c.onSurface,
+                    selected = active,
                 ) { onDomainSelected(key) }
             }
             body.addView(ui.chipStrip(domainChips), fullWidth())
 
-            val subChips = ArrayList<View>()
-            subChips.add(
-                ui.pill(
-                    context.getString(R.string.eq_all_groups),
-                    if (selectedGroup == "all") c.accent else c.surface,
-                    if (selectedGroup == "all") c.onAccent else c.onSurface,
-                ) { onGroupSelected("all") }
-            )
+            val subOptions = ArrayList<Pair<String, String>>()
+            subOptions.add("all" to context.getString(R.string.eq_all_groups))
             if (selectedDomain == "all") {
                 for ((tbZh, tbEn) in repo.equationTextbooks) {
-                    val key = "tb:$tbZh"
-                    val active = selectedGroup == key
                     val shortLabel = if (isZh) tbZh.removePrefix("人教版") else tbEn.removePrefix("PEP ")
-                    subChips.add(
-                        ui.pill(
-                            shortLabel,
-                            if (active) c.accent else c.surface,
-                            if (active) c.onAccent else c.onSurface,
-                        ) { onGroupSelected(key) }
-                    )
+                    subOptions.add("tb:$tbZh" to shortLabel)
                 }
             } else {
                 for ((gid, gzh, gen) in repo.equationGroupsForDomain(selectedDomain)) {
-                    val active = selectedGroup == gid
-                    subChips.add(
-                        ui.pill(
-                            if (isZh) gzh else gen,
-                            if (active) c.accent else c.surface,
-                            if (active) c.onAccent else c.onSurface,
-                        ) { onGroupSelected(gid) }
-                    )
+                    subOptions.add(gid to if (isZh) gzh else gen)
                 }
             }
-            body.addView(ui.chipStrip(subChips), fullWidth())
+
+            if (narrow) {
+                // Save ~36dp vertically on 248dp watches by collapsing the secondary filter into a single-tap menu pill.
+                val currentLabel = subOptions.firstOrNull { it.first == selectedGroup }?.second
+                    ?: context.getString(R.string.eq_all_groups)
+                val pillText = context.getString(
+                    if (selectedDomain == "all") R.string.eq_filter_textbook else R.string.eq_filter_group,
+                    currentLabel,
+                )
+                val dlgTitle = context.getString(
+                    if (selectedDomain == "all") R.string.eq_select_textbook else R.string.eq_select_group,
+                )
+                body.addView(
+                    ui.pill(
+                        pillText,
+                        if (selectedGroup == "all") c.surface else c.surface,
+                        c.accent,
+                        selected = selectedGroup != "all",
+                    ) {
+                        val ref = arrayOfNulls<Dialog>(1)
+                        val listCol = ui.column(ui.tokens.dimensions.spaceXs)
+                        for ((key, lbl) in subOptions) {
+                            listCol.addView(ui.selectionRow(lbl, key == selectedGroup) {
+                                ref[0]?.dismiss()
+                                if (key != selectedGroup) onGroupSelected(key)
+                            }, fullWidth())
+                        }
+                        val dlg = ui.dialog(
+                            title = dlgTitle,
+                            content = listCol,
+                            actions = listOf(MiniAction(context.getString(R.string.close), MiniButtonStyle.SECONDARY) {}),
+                            style = dialogStyle,
+                            canceledOnTouchOutside = true,
+                        )
+                        ref[0] = dlg
+                        onShowDialog(dlg)
+                    },
+                    LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
+                )
+            } else {
+                val subChips = subOptions.map { (key, lbl) ->
+                    val active = selectedGroup == key
+                    ui.pill(
+                        lbl,
+                        if (active) c.accent else c.surface,
+                        if (active) c.onAccent else c.onSurface,
+                        selected = active,
+                    ) { onGroupSelected(key) }
+                }
+                body.addView(ui.chipStrip(subChips), fullWidth())
+            }
         }
 
         val items = when {
@@ -401,8 +480,7 @@ internal object ChemistryPages {
 
         val linkedOrganic = eq.organicGroups.mapNotNull { repo.organicGroupsById[it] }
         if (linkedOrganic.isNotEmpty()) {
-            val bg = if (isLight) 0xFFE1F5EA.toInt() else 0xFF1B3529.toInt()
-            val fg = if (isLight) 0xFF145232.toInt() else 0xFFC2F0D8.toInt()
+            val (bg, fg) = ThemePalette.organicBadgeColors(isLight)
             body.addView(ui.sectionHeader(context.getString(R.string.eq_related_organic)), fullWidth())
             body.addView(
                 ui.chipStrip(linkedOrganic.map { og ->
@@ -438,16 +516,18 @@ internal object ChemistryPages {
         onIonClick: (IonTestItem) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
-        val scaffold = ui.scrollPage(context.getString(R.string.ions_title), leadingAction = backBtn)
+        val scaffold = ui.scrollPage(context.getString(R.string.ions_title), leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val c = ui.tokens.colors
         val isLight = !ui.tokens.isDark
 
         val chips = listOf(0 to R.string.filter_all, 1 to R.string.ions_cations, 2 to R.string.ions_anions).map { (tab, res) ->
+            val active = tab == filterTab
             ui.pill(
                 context.getString(res),
-                if (tab == filterTab) c.accent else c.surface,
-                if (tab == filterTab) c.onAccent else c.onSurface,
+                if (active) c.accent else c.surface,
+                if (active) c.onAccent else c.onSurface,
+                selected = active,
             ) { onTabChanged(tab) }
         }
         body.addView(ui.chipStrip(chips), fullWidth())
@@ -458,16 +538,7 @@ internal object ChemistryPages {
             else -> repo.ions
         }
         val rows = items.map { ion ->
-            val bg = if (ion.isCation) {
-                if (isLight) 0xFFE3EEFD.toInt() else 0xFF1E2D3D.toInt()
-            } else {
-                if (isLight) 0xFFFCE4E8.toInt() else 0xFF422128.toInt()
-            }
-            val fg = if (ion.isCation) {
-                if (isLight) 0xFF1B3E78.toInt() else 0xFFD2E6FF.toInt()
-            } else {
-                if (isLight) 0xFF7D1D2B.toInt() else 0xFFFFCFD6.toInt()
-            }
+            val (bg, fg) = ThemePalette.ionBadgeColors(ion.isCation, isLight)
             ui.itemRow(
                 ion.localizedName(isZh),
                 context.getString(R.string.ion_methods_count, ion.methods.size),
@@ -525,11 +596,10 @@ internal object ChemistryPages {
         onGroupClick: (OrganicGroupItem) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
-        val scaffold = ui.scrollPage(context.getString(R.string.organic_title), leadingAction = backBtn)
+        val scaffold = ui.scrollPage(context.getString(R.string.organic_title), leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val isLight = !ui.tokens.isDark
-        val bg = if (isLight) 0xFFE1F5EA.toInt() else 0xFF1B3529.toInt()
-        val fg = if (isLight) 0xFF145232.toInt() else 0xFFC2F0D8.toInt()
+        val (bg, fg) = ThemePalette.organicBadgeColors(isLight)
         val rows = repo.organicGroups.map { g ->
             val eqCount = repo.equationsForOrganicGroup(g.id).size
             ui.itemRow(
@@ -605,12 +675,13 @@ internal object ChemistryPages {
         matrixMode: Boolean,
         byCation: Boolean,
         selectedIonIdx: Int,
+        dialogStyle: MiniConfirmStyle,
         onBack: () -> Unit,
         onToggleMatrix: (Boolean) -> Unit,
         onToggleAxis: (Boolean) -> Unit,
         onSelectIon: (Int) -> Unit,
         onMatrixCreated: (SolubilityMatrixView) -> Unit,
-        onShowCellInfo: (String) -> Unit,
+        onShowDialog: (Dialog) -> Unit,
     ): Pair<View, ScrollView?> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
         val toggleBtn = ui.iconButton(
@@ -625,30 +696,54 @@ internal object ChemistryPages {
             val root = ui.page()
             root.addView(ui.header(context.getString(R.string.solubility_title), action = toggleBtn, leadingAction = backBtn, maxLines = 1), fullWidth())
             root.addView(
-                ui.makeText(context.getString(R.string.sol_legend), ui.tokens.dimensions.captionSp, c.muted).apply {
-                    setPaddingRelative(context.dp(8), 0, context.dp(8), context.dp(4))
+                ui.makeText(context.getString(R.string.sol_legend_short), ui.tokens.dimensions.captionSp, c.muted).apply {
+                    setPaddingRelative(context.dp(8), 0, context.dp(8), context.dp(3))
+                    maxLines = 1
+                    isClickable = true
+                    isFocusable = true
+                    setOnClickListener {
+                        val dlg = ui.dialog(
+                            title = context.getString(R.string.solubility_title),
+                            message = "${context.getString(R.string.sol_legend)}\n\n${context.getString(R.string.sol_temp_note)}",
+                            actions = listOf(MiniAction(context.getString(R.string.close), MiniButtonStyle.SECONDARY) {}),
+                            style = dialogStyle,
+                            canceledOnTouchOutside = true,
+                        )
+                        onShowDialog(dlg)
+                    }
                 },
                 fullWidth(),
             )
+            // Inline live status bar replaces Toast (which gets clipped on small watch screens).
+            val statusBar = ui.makeText(context.getString(R.string.sol_tap_hint), ui.tokens.dimensions.captionSp, c.muted, bold = false).apply {
+                gravity = Gravity.CENTER
+                maxLines = 1
+                accessibilityLiveRegion = View.ACCESSIBILITY_LIVE_REGION_POLITE
+                setPaddingRelative(context.dp(8), context.dp(5), context.dp(8), context.dp(5))
+                background = GradientDrawable().apply {
+                    setColor(c.surface)
+                }
+            }
             val matrix = SolubilityMatrixView(context, sol, ui.tokens) { cat, an, code ->
-                onShowCellInfo("$cat + $an → ${solLabel(context, code)}")
+                statusBar.text = "$cat + $an → ${solLabel(context, code)}"
+                statusBar.setTextColor(c.accent)
             }
             onMatrixCreated(matrix)
             root.addView(FrameLayout(context).apply {
                 addView(matrix, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
+            root.addView(statusBar, fullWidth())
             return root to null
         }
 
         val scaffold = ui.scrollPage(context.getString(R.string.solubility_title), action = toggleBtn, leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
-        body.addView(ui.makeText(context.getString(R.string.sol_temp_note), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
 
         body.addView(
             ui.chipStrip(
                 listOf(
-                    ui.pill(context.getString(R.string.sol_pick_cation), if (byCation) c.accent else c.surface, if (byCation) c.onAccent else c.onSurface) { onToggleAxis(true) },
-                    ui.pill(context.getString(R.string.sol_pick_anion), if (!byCation) c.accent else c.surface, if (!byCation) c.onAccent else c.onSurface) { onToggleAxis(false) },
+                    ui.pill(context.getString(R.string.sol_pick_cation), if (byCation) c.accent else c.surface, if (byCation) c.onAccent else c.onSurface, selected = byCation) { onToggleAxis(true) },
+                    ui.pill(context.getString(R.string.sol_pick_anion), if (!byCation) c.accent else c.surface, if (!byCation) c.onAccent else c.onSurface, selected = !byCation) { onToggleAxis(false) },
                 )
             ),
             fullWidth(),
@@ -659,7 +754,7 @@ internal object ChemistryPages {
         body.addView(
             ui.chipStrip(axisList.mapIndexed { idx, ion ->
                 val active = idx == safeIdx
-                ui.pill(ion.label, if (active) c.accent else c.surface, if (active) c.onAccent else c.onSurface) {
+                ui.pill(ion.label, if (active) c.accent else c.surface, if (active) c.onAccent else c.onSurface, selected = active) {
                     onSelectIon(idx)
                 }
             }),
@@ -674,9 +769,9 @@ internal object ChemistryPages {
                 val (bg, fg) = ThemePalette.solubilityColors(code, isLight)
                 body.addView(
                     ui.itemRow(
-                        "${cat.label}  +  ${an.label}",
+                        "${cat.label} + ${an.label}",
                         "${cat.localizedName(isZh)} · ${an.localizedName(isZh)} — ${solLabel(context, code)}",
-                        trailing = ui.badgeBox(solCodeShort(context, code), bg, fg, widthDp = 38, heightDp = 32),
+                        trailing = ui.badgeBox(solCodeShort(context, code), bg, fg, widthDp = 36, heightDp = 32),
                     ) {},
                     fullWidth(),
                 )
@@ -688,14 +783,17 @@ internal object ChemistryPages {
                 val (bg, fg) = ThemePalette.solubilityColors(code, isLight)
                 body.addView(
                     ui.itemRow(
-                        "${cat.label}  +  ${an.label}",
+                        "${cat.label} + ${an.label}",
                         "${cat.localizedName(isZh)} · ${an.localizedName(isZh)} — ${solLabel(context, code)}",
-                        trailing = ui.badgeBox(solCodeShort(context, code), bg, fg, widthDp = 38, heightDp = 32),
+                        trailing = ui.badgeBox(solCodeShort(context, code), bg, fg, widthDp = 36, heightDp = 32),
                     ) {},
                     fullWidth(),
                 )
             }
         }
+        body.addView(ui.makeText(context.getString(R.string.sol_temp_note), ui.tokens.dimensions.captionSp, c.muted).apply {
+            setPaddingRelative(context.dp(8), context.dp(4), context.dp(8), context.dp(4))
+        }, fullWidth())
         return scaffold.page to scaffold.scroll
     }
 
@@ -729,10 +827,18 @@ internal object ChemistryPages {
         onFormulaChanged: (String) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
-        val scaffold = ui.scrollPage(context.getString(R.string.calc_title), leadingAction = backBtn)
-        val body = scaffold.body
         val c = ui.tokens.colors
         val isLight = !ui.tokens.isDark
+        var lastCopyText: String? = null
+        var lastCopyLabel = initialFormula
+
+        val copyBtn = ui.iconButton(context.getDrawable(R.drawable.ic_copy)!!, context.getString(R.string.copy)) {
+            val txt = lastCopyText ?: return@iconButton
+            copyToClipboard(context, lastCopyLabel, txt)
+        }.apply { isEnabled = false }
+
+        val scaffold = ui.scrollPage(context.getString(R.string.calc_title), action = copyBtn, leadingAction = backBtn, maxLines = 1)
+        val body = scaffold.body
 
         val input = ui.textField(
             initialText = initialFormula,
@@ -744,6 +850,8 @@ internal object ChemistryPages {
 
         fun evaluate(formula: String) {
             resultBox.removeAllViews()
+            lastCopyText = null
+            copyBtn.isEnabled = false
             if (formula.isBlank()) {
                 resultBox.addView(ui.makeText(context.getString(R.string.calc_syntax_help), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
                 return
@@ -751,12 +859,12 @@ internal object ChemistryPages {
             val parsed = MolarMassCalculator.calculate(formula, repo.atomicWeightsBySymbol)
             parsed.onSuccess { res ->
                 val totalStr = String.format(Locale.US, "%.4f", res.totalMass)
-                resultBox.addView(ui.card().apply {
+                lastCopyLabel = formula
+                lastCopyText = "$formula = $totalStr g/mol"
+                copyBtn.isEnabled = true
+                resultBox.addView(ui.card(paddingDp = 10).apply {
                     addView(ui.makeText(context.getString(R.string.calc_total), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
-                    addView(ui.makeText("$totalStr ${context.getString(R.string.calc_unit)}", 20, c.accent, bold = true), fullWidth())
-                    addView(ui.button(context.getString(R.string.copy), MiniButtonStyle.SECONDARY) {
-                        copyToClipboard(context, formula, "$formula = $totalStr g/mol")
-                    }, fullWidth())
+                    addView(ui.makeText("$totalStr\u00A0${context.getString(R.string.calc_unit)}", 20, c.accent, bold = true), fullWidth())
                 }, fullWidth())
                 resultBox.addView(ui.sectionHeader(context.getString(R.string.calc_breakdown)), fullWidth())
                 res.components.forEach { comp ->
@@ -767,7 +875,7 @@ internal object ChemistryPages {
                     val style = if (el != null) ThemePalette.categoryStyle(el.category, isLight) else CategoryStyle(c.surface, c.onSurface, c.accent)
                     resultBox.addView(
                         ui.itemRow(
-                            "$name  ($pctStr)",
+                            "$name ($pctStr)",
                             context.getString(R.string.calc_count_atoms, comp.count, massStr),
                             leading = ui.badgeBox(comp.symbol, style.fill, style.text, widthDp = 40, heightDp = 34),
                         ) {},
@@ -782,13 +890,72 @@ internal object ChemistryPages {
             }
         }
 
+        input.imeOptions = EditorInfo.IME_ACTION_DONE
+        input.setOnEditorActionListener { v, actionId, _ ->
+            if (actionId == EditorInfo.IME_ACTION_DONE) {
+                val f = v.text.toString()
+                onFormulaChanged(f)
+                evaluate(f)
+                hideIme(context, v)
+                true
+            } else {
+                false
+            }
+        }
+
         body.addView(input, fullWidth())
+
+        // Watch IME helper strip: quick-insert chemical symbols & backspace (spec §3.4).
+        val quickTokens = listOf("(", ")", "[", "]", "·", "₂", "₃", "₄")
+        val helperChips = ArrayList<View>(quickTokens.size + 1)
+        quickTokens.forEach { sym ->
+            helperChips.add(
+                ui.pill(
+                    sym,
+                    c.surface,
+                    c.onSurface,
+                    description = context.getString(R.string.calc_insert_desc, sym),
+                    minHeightDp = 34,
+                    horizontalPadDp = 10,
+                ) {
+                    val editable = input.text
+                    val start = input.selectionStart.coerceAtLeast(0)
+                    val end = input.selectionEnd.coerceAtLeast(start)
+                    editable.replace(start, end, sym)
+                    val f = input.text.toString()
+                    onFormulaChanged(f)
+                }
+            )
+        }
+        helperChips.add(
+            ui.pill(
+                "⌫",
+                c.surface,
+                c.accent,
+                description = context.getString(R.string.calc_backspace),
+                minHeightDp = 34,
+                horizontalPadDp = 10,
+            ) {
+                val editable = input.text
+                val start = input.selectionStart.coerceAtLeast(0)
+                val end = input.selectionEnd.coerceAtLeast(start)
+                if (end > start) {
+                    editable.delete(start, end)
+                } else if (start > 0) {
+                    editable.delete(start - 1, start)
+                }
+                onFormulaChanged(input.text.toString())
+            }
+        )
+        body.addView(ui.chipStrip(helperChips), fullWidth())
+
         val btnRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             val calcBtn = ui.button(context.getString(R.string.calc_button), MiniButtonStyle.PRIMARY) {
                 val f = input.text.toString()
                 onFormulaChanged(f)
                 evaluate(f)
+                hideIme(context, input)
             }
             val clrBtn = ui.button(context.getString(R.string.calc_clear), MiniButtonStyle.SECONDARY) {
                 input.setText("")
@@ -827,7 +994,7 @@ internal object ChemistryPages {
         onBack: () -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
-        val scaffold = ui.scrollPage(context.getString(R.string.ref_title), leadingAction = backBtn)
+        val scaffold = ui.scrollPage(context.getString(R.string.ref_title), leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val c = ui.tokens.colors
         val ref = repo.reference
@@ -837,18 +1004,7 @@ internal object ChemistryPages {
             setPaddingRelative(context.dp(12), 0, context.dp(12), context.dp(2))
         }, fullWidth())
         ref.reactivity.forEach { item ->
-            val bg = when (item.tier) {
-                "strong" -> if (ui.tokens.isDark) 0xFF422128.toInt() else 0xFFFCE4E8.toInt()
-                "active" -> if (ui.tokens.isDark) 0xFF1E2D3D.toInt() else 0xFFE3EEFD.toInt()
-                "ref" -> c.accent
-                else -> c.surface
-            }
-            val fg = when (item.tier) {
-                "strong" -> if (ui.tokens.isDark) 0xFFFFCFD6.toInt() else 0xFF7D1D2B.toInt()
-                "active" -> if (ui.tokens.isDark) 0xFFD2E6FF.toInt() else 0xFF1B3E78.toInt()
-                "ref" -> c.onAccent
-                else -> c.onSurface
-            }
+            val (bg, fg) = ThemePalette.reactivityBadgeColors(item.tier, ui.tokens)
             body.addView(
                 ui.itemRow(
                     "${item.symbol} · ${item.localizedName(isZh)}",
@@ -867,6 +1023,7 @@ internal object ChemistryPages {
                     shape = GradientDrawable.OVAL
                     setColor(fl.colorInt)
                 }
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
             }
             body.addView(ui.itemRow("${fl.ion} · ${fl.localizedName(isZh)}", fl.localizedColor(isZh), leading = swatch) {}, fullWidth())
         }
@@ -902,9 +1059,10 @@ internal object ChemistryPages {
         onShowDialog: (Dialog) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
-        val scaffold = ui.scrollPage(context.getString(R.string.settings_title), leadingAction = backBtn)
+        val scaffold = ui.scrollPage(context.getString(R.string.settings_title), leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val isLight = !ui.tokens.isDark
+        val c = ui.tokens.colors
         val dialogStyle = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
 
         body.addView(ui.sectionHeader(context.getString(R.string.section_appearance)), fullWidth())
@@ -928,6 +1086,14 @@ internal object ChemistryPages {
             }.apply { isEnabled = !isLight },
             fullWidth(),
         )
+        if (isLight) {
+            body.addView(
+                ui.makeText(context.getString(R.string.gradient_buttons_dark_only), ui.tokens.dimensions.captionSp, c.muted).apply {
+                    setPaddingRelative(context.dp(12), 0, context.dp(12), 0)
+                },
+                fullWidth(),
+            )
+        }
         body.addView(
             ui.switchRow(context.getString(R.string.fullscreen_dialogs), prefs.fullscreenDialogs) {
                 prefs.fullscreenDialogs = it
@@ -968,36 +1134,35 @@ internal object ChemistryPages {
         )
 
         body.addView(ui.sectionHeader(context.getString(R.string.section_crown)), fullWidth())
-        body.addView(
-            ui.switchRow(context.getString(R.string.crown_enabled), prefs.crownEnabled) {
-                prefs.crownEnabled = it
-                onCrownChanged()
-            },
-            fullWidth(),
-        )
         val crownModes = listOf(CrownMode.OPPO, CrownMode.STANDARD)
+        val crownModeGroup = ui.radioGroup(
+            listOf(context.getString(R.string.crown_mode_oppo), context.getString(R.string.crown_mode_standard)),
+            crownModes.indexOf(prefs.crownMode).coerceAtLeast(0),
+        ) { idx ->
+            prefs.crownMode = crownModes[idx]
+            onCrownChanged()
+        }.apply { isEnabled = prefs.crownEnabled }
+        val crownSpeedRow = ui.seekRow(
+            context.getString(R.string.crown_speed),
+            1..10,
+            prefs.crownDpPerUnit,
+            { context.getString(R.string.crown_speed_value, it) },
+        ) {
+            prefs.crownDpPerUnit = it
+            onCrownChanged()
+        }.apply { isEnabled = prefs.crownEnabled }
+
         body.addView(
-            ui.radioGroup(
-                listOf(context.getString(R.string.crown_mode_oppo), context.getString(R.string.crown_mode_standard)),
-                crownModes.indexOf(prefs.crownMode).coerceAtLeast(0),
-            ) { idx ->
-                prefs.crownMode = crownModes[idx]
+            ui.switchRow(context.getString(R.string.crown_enabled), prefs.crownEnabled) { enabled ->
+                prefs.crownEnabled = enabled
+                crownModeGroup.isEnabled = enabled
+                crownSpeedRow.isEnabled = enabled
                 onCrownChanged()
             },
             fullWidth(),
         )
-        body.addView(
-            ui.seekRow(
-                context.getString(R.string.crown_speed),
-                1..10,
-                prefs.crownDpPerUnit,
-                { context.getString(R.string.crown_speed_value, it) },
-            ) {
-                prefs.crownDpPerUnit = it
-                onCrownChanged()
-            },
-            fullWidth(),
-        )
+        body.addView(crownModeGroup, fullWidth())
+        body.addView(crownSpeedRow, fullWidth())
 
         body.addView(ui.sectionHeader(context.getString(R.string.section_actions)), fullWidth())
         body.addView(
@@ -1029,7 +1194,7 @@ internal object ChemistryPages {
         onShowDialog: (Dialog) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
-        val scaffold = ui.scrollPage(context.getString(R.string.about_title), leadingAction = backBtn)
+        val scaffold = ui.scrollPage(context.getString(R.string.about_title), leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val c = ui.tokens.colors
         val dialogStyle = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
@@ -1039,6 +1204,8 @@ internal object ChemistryPages {
             addView(ui.makeText(context.getString(R.string.app_name), 20, c.accent, bold = true), fullWidth())
             addView(ui.makeText(context.getString(R.string.about_version, BuildConfig.VERSION_NAME), ui.tokens.dimensions.captionSp, c.muted).apply {
                 isClickable = true
+                minimumHeight = context.dp(32)
+                gravity = Gravity.CENTER_VERTICAL
                 setOnClickListener {
                     taps++
                     if (taps >= 5) {

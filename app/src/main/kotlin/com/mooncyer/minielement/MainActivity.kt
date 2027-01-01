@@ -5,15 +5,24 @@ import android.app.Dialog
 import android.content.Context
 import android.content.res.Configuration
 import android.graphics.Color
+import android.graphics.Rect
 import android.os.Build
 import android.os.Bundle
+import android.view.ContextThemeWrapper
+import android.view.HapticFeedbackConstants
+import android.view.InputDevice
 import android.view.MotionEvent
+import android.view.VelocityTracker
 import android.view.View
+import android.view.ViewConfiguration
+import android.view.ViewGroup
 import android.view.ViewTreeObserver
 import android.view.WindowInsetsController
+import android.widget.EditText
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.ScrollView
-import android.widget.Toast
+import android.widget.SeekBar
 import android.window.OnBackInvokedCallback
 import android.window.OnBackInvokedDispatcher
 import com.mooncyer.minielement.data.ChemistryRepository
@@ -26,7 +35,6 @@ import com.mooncyer.minielement.ui.Prefs
 import com.mooncyer.minielement.ui.SolubilityMatrixView
 import com.mooncyer.minielement.ui.TableFilter
 import com.mooncyer.minielement.ui.ThemePalette
-import mini.ui.CrownDispatcher
 import mini.ui.CrownMode
 import mini.ui.MiniButtonStyle
 import mini.ui.MiniConfirmStyle
@@ -34,8 +42,10 @@ import mini.ui.MiniStatus
 import mini.ui.MiniTokens
 import mini.ui.MiniTransitions
 import mini.ui.MiniUi
+import java.lang.ref.WeakReference
 import java.util.Locale
 import java.util.concurrent.Executors
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 class MainActivity : Activity() {
@@ -79,8 +89,23 @@ class MainActivity : Activity() {
     private var backCallback: OnBackInvokedCallback? = null
     private var backCallbackRegistered = false
 
-    private var crownModeActive: CrownMode = CrownMode.OPPO
-    private var crown: CrownDispatcher = CrownDispatcher(CrownMode.OPPO, 8f)
+    // Crown fractional remainder scoped per target view to avoid losing slow dial steps.
+    private var crownTargetRef: WeakReference<View>? = null
+    private var crownRemainder = 0.0
+    private var crownPixelsPerUnit = 4f
+
+    // Left-edge swipe-to-go-back state (watch-friendly navigation without hardware back button).
+    private var touchSlopPx = 0
+    private var edgeBackZonePx = 0f
+    private var edgeBackMinDragPx = 0f
+    private var edgeBackTriggerPx = 0f
+    private var edgeBackVelocityPx = 0f
+    private var edgeBackTracking = false
+    private var edgeBackActive = false
+    private var edgeBackStartX = 0f
+    private var edgeBackStartY = 0f
+    private var velocityTracker: VelocityTracker? = null
+    private val hitRect = Rect()
 
     // View state preserved across navigation, theme switches, and configuration changes
     private var selectedElementZ = 1
@@ -115,6 +140,11 @@ class MainActivity : Activity() {
             return loc?.language?.startsWith("zh", ignoreCase = true) == true
         }
 
+    private fun themedUiContext(): Context {
+        val themeRes = if (isLight) R.style.MiniElementTheme_LightWidgets else R.style.MiniElementTheme_DarkWidgets
+        return ContextThemeWrapper(this, themeRes)
+    }
+
     override fun attachBaseContext(newBase: Context) {
         val lang = Prefs.readLanguage(newBase)
         val tag = lang.tag
@@ -132,7 +162,13 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
-        rebuildCrownDispatcher()
+        val d = resources.displayMetrics.density
+        touchSlopPx = ViewConfiguration.get(this).scaledTouchSlop
+        edgeBackZonePx = 24f * d
+        edgeBackMinDragPx = maxOf(touchSlopPx.toFloat(), 18f * d)
+        edgeBackTriggerPx = 56f * d
+        edgeBackVelocityPx = 420f * d
+        rebuildCrownConfig()
 
         if (savedInstanceState != null) {
             currentPage = savedInstanceState.getString("page")?.let { runCatching { Page.valueOf(it) }.getOrNull() } ?: Page.HOME
@@ -195,13 +231,14 @@ class MainActivity : Activity() {
 
     override fun onConfigurationChanged(newConfig: Configuration) {
         super.onConfigurationChanged(newConfig)
-        rebuildCrownDispatcher()
+        rebuildCrownConfig()
         if (repo != null) {
             rerender()
         }
     }
 
     override fun onDestroy() {
+        releaseVelocityTracker()
         activeDialog?.setOnDismissListener(null)
         activeDialog?.dismiss()
         activeDialog = null
@@ -211,13 +248,195 @@ class MainActivity : Activity() {
             }
         }
         unregisterBackCallback()
-        crown.target = null
+        setCrownTarget(null)
         loaderExecutor.shutdownNow()
         super.onDestroy()
     }
 
+    override fun dispatchTouchEvent(ev: MotionEvent): Boolean {
+        if (handleEdgeBack(ev)) return true
+        return super.dispatchTouchEvent(ev)
+    }
+
+    private fun handleEdgeBack(ev: MotionEvent): Boolean {
+        val canEdgeBack = backStack.isNotEmpty() &&
+            activeDialog == null &&
+            currentPage != Page.PERIODIC_GRID &&
+            !(currentPage == Page.SOLUBILITY && solMatrixMode)
+        if (!canEdgeBack) {
+            if (edgeBackTracking || edgeBackActive) resetEdgeBack()
+            return false
+        }
+        when (ev.actionMasked) {
+            MotionEvent.ACTION_DOWN -> {
+                resetEdgeBack()
+                if (ev.x <= edgeBackZonePx && !isTouchProtectedControl(rootContainer, ev.rawX, ev.rawY)) {
+                    edgeBackTracking = true
+                    edgeBackStartX = ev.x
+                    edgeBackStartY = ev.y
+                    velocityTracker = VelocityTracker.obtain().apply { addMovement(ev) }
+                }
+                return false
+            }
+            MotionEvent.ACTION_MOVE -> {
+                if (!edgeBackTracking) return false
+                velocityTracker?.addMovement(ev)
+                val dx = ev.x - edgeBackStartX
+                val dy = ev.y - edgeBackStartY
+                if (!edgeBackActive) {
+                    if (abs(dy) > edgeBackMinDragPx && abs(dy) >= abs(dx)) {
+                        resetEdgeBack()
+                        return false
+                    }
+                    if (dx > edgeBackMinDragPx && dx > abs(dy) * 1.25f) {
+                        edgeBackActive = true
+                        val cancel = MotionEvent.obtain(ev).apply { action = MotionEvent.ACTION_CANCEL }
+                        super.dispatchTouchEvent(cancel)
+                        cancel.recycle()
+                        currentView?.translationX = dx.coerceAtLeast(0f)
+                        return true
+                    }
+                    return false
+                }
+                currentView?.translationX = dx.coerceAtLeast(0f)
+                return true
+            }
+            MotionEvent.ACTION_UP -> {
+                if (!edgeBackTracking) return false
+                val dx = ev.x - edgeBackStartX
+                val active = edgeBackActive
+                velocityTracker?.addMovement(ev)
+                velocityTracker?.computeCurrentVelocity(1000)
+                val vx = velocityTracker?.xVelocity ?: 0f
+                resetEdgeBack()
+                if (active) {
+                    val threshold = minOf(edgeBackTriggerPx, rootContainer.width * 0.30f)
+                    val shouldBack = (dx >= threshold && vx >= -edgeBackVelocityPx * 0.3f) ||
+                        (vx >= edgeBackVelocityPx && dx >= edgeBackMinDragPx)
+                    if (shouldBack) {
+                        rootContainer.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                        navigateBack()
+                    } else {
+                        currentView?.let { v ->
+                            MiniTransitions.settle(
+                                v,
+                                horizontal = true,
+                                target = 0f,
+                                durationMs = if (prefs.motionEnabled) tokens.motion.pageExitMs.toLong() else 0L,
+                            )
+                        }
+                    }
+                    return true
+                }
+                return false
+            }
+            MotionEvent.ACTION_CANCEL, MotionEvent.ACTION_POINTER_DOWN -> {
+                if (edgeBackActive) {
+                    currentView?.let { v ->
+                        MiniTransitions.settle(
+                            v,
+                            horizontal = true,
+                            target = 0f,
+                            durationMs = if (prefs.motionEnabled) tokens.motion.pageExitMs.toLong() else 0L,
+                        )
+                    }
+                }
+                resetEdgeBack()
+                return false
+            }
+        }
+        return false
+    }
+
+    private fun resetEdgeBack() {
+        edgeBackTracking = false
+        edgeBackActive = false
+        releaseVelocityTracker()
+    }
+
+    private fun releaseVelocityTracker() {
+        velocityTracker?.recycle()
+        velocityTracker = null
+    }
+
+    private fun isTouchProtectedControl(view: View, rawX: Float, rawY: Float): Boolean {
+        if (!view.isShown) return false
+        val loc = IntArray(2)
+        view.getLocationOnScreen(loc)
+        hitRect.set(loc[0], loc[1], loc[0] + view.width, loc[1] + view.height)
+        if (!hitRect.contains(rawX.roundToInt(), rawY.roundToInt())) return false
+        if (view is SeekBar || view is HorizontalScrollView) return true
+        if (view is EditText && view.hasSelection()) return true
+        if (view is ViewGroup) {
+            for (i in view.childCount - 1 downTo 0) {
+                if (isTouchProtectedControl(view.getChildAt(i), rawX, rawY)) return true
+            }
+        }
+        return false
+    }
+
     override fun dispatchGenericMotionEvent(event: MotionEvent): Boolean =
-        crown.dispatch(event) || super.dispatchGenericMotionEvent(event)
+        dispatchCrownEvent(event) || super.dispatchGenericMotionEvent(event)
+
+    /**
+     * Boundary-aware crown dispatcher following smartwatch spec §4.1:
+     * - Never treats AXIS_HSCROLL as a fallback for vertical scroll containers.
+     * - Reads AXIS_SCROLL only for SOURCE_ROTARY_ENCODER.
+     * - Returns false at scroll/zoom limits so platform handling is not silently swallowed.
+     */
+    private fun dispatchCrownEvent(event: MotionEvent): Boolean {
+        if (!prefs.crownEnabled || activeDialog != null) return false
+        if (event.actionMasked != MotionEvent.ACTION_SCROLL) return false
+        val target = crownTargetRef?.get() ?: return false
+        if (!target.isAttachedToWindow || !target.isShown) return false
+
+        val delta = when (prefs.crownMode) {
+            CrownMode.STANDARD -> {
+                if (Build.VERSION.SDK_INT < 26 || !event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER)) {
+                    return false
+                }
+                event.getAxisValue(MotionEvent.AXIS_SCROLL)
+            }
+            CrownMode.OPPO -> {
+                val v = event.getAxisValue(MotionEvent.AXIS_VSCROLL)
+                when {
+                    v.isFinite() && v != 0f -> v
+                    event.isFromSource(InputDevice.SOURCE_ROTARY_ENCODER) -> {
+                        val s = event.getAxisValue(MotionEvent.AXIS_SCROLL)
+                        if (s.isFinite() && s != 0f) s else 0f
+                    }
+                    else -> 0f
+                }
+            }
+        }
+        if (!delta.isFinite() || delta == 0f) return false
+
+        val exact = (crownRemainder + (-delta.toDouble()) * crownPixelsPerUnit)
+            .coerceIn(-Int.MAX_VALUE.toDouble(), Int.MAX_VALUE.toDouble())
+        val pixels = exact.roundToInt()
+        val direction = if ((if (pixels != 0) pixels else exact.toFloat().roundToInt()) >= 0) {
+            if (exact >= 0.0) 1 else -1
+        } else {
+            -1
+        }
+
+        val canConsume = when (target) {
+            is PeriodicTableView -> target.canHandleCrown(direction)
+            is SolubilityMatrixView -> target.canHandleCrown(direction)
+            else -> target.canScrollVertically(direction)
+        }
+        if (!canConsume) {
+            crownRemainder = 0.0
+            return false
+        }
+        if (pixels == 0) {
+            crownRemainder = exact
+            return true
+        }
+        crownRemainder = exact - pixels
+        target.scrollBy(0, pixels)
+        return true
+    }
 
     @Deprecated("Fallback for API < 33; API 33+ uses OnBackInvokedDispatcher.")
     override fun onBackPressed() {
@@ -226,11 +445,12 @@ class MainActivity : Activity() {
 
     private fun loadRepository() {
         loadError = null
-        val ui = MiniUi(this, tokens)
+        val ui = MiniUi(themedUiContext(), tokens)
         val loadingPage = ui.page().apply {
-            addView(ui.status(MiniStatus.LOADING, getString(R.string.loading)), FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
-            ))
+            addView(
+                ui.status(MiniStatus.LOADING, getString(R.string.loading)),
+                FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+            )
         }
         rootContainer.removeAllViews()
         rootContainer.addView(loadingPage)
@@ -251,7 +471,7 @@ class MainActivity : Activity() {
     }
 
     private fun showLoadError() {
-        val ui = MiniUi(this, tokens)
+        val ui = MiniUi(themedUiContext(), tokens)
         val retryBtn = ui.button(getString(R.string.retry), MiniButtonStyle.PRIMARY) { loadRepository() }
         val errorPage = ui.page().apply {
             addView(ui.status(MiniStatus.ERROR, getString(R.string.load_error), loadError, retryBtn))
@@ -260,25 +480,28 @@ class MainActivity : Activity() {
         rootContainer.addView(errorPage)
     }
 
-    private fun rebuildCrownDispatcher() {
-        val mode = prefs.crownMode
-        val pxPerUnit = (prefs.crownDpPerUnit * resources.displayMetrics.density).coerceAtLeast(1f)
-        if (crownModeActive != mode) {
-            crown.target = null
-            crownModeActive = mode
-            crown = CrownDispatcher(mode, pxPerUnit)
-        } else {
-            crown.pixelsPerUnit = pxPerUnit
+    private fun rebuildCrownConfig() {
+        val nextPx = (prefs.crownDpPerUnit * resources.displayMetrics.density).coerceAtLeast(1f)
+        if (nextPx != crownPixelsPerUnit) {
+            crownPixelsPerUnit = nextPx
+            crownRemainder = 0.0
         }
         syncCrownTarget()
     }
 
+    private fun setCrownTarget(view: View?) {
+        if (crownTargetRef?.get() !== view) {
+            crownRemainder = 0.0
+        }
+        crownTargetRef = view?.let(::WeakReference)
+    }
+
     private fun syncCrownTarget() {
         if (!prefs.crownEnabled || activeDialog != null) {
-            crown.target = null
+            setCrownTarget(null)
             return
         }
-        crown.target = currentTable ?: currentMatrix ?: currentScroll
+        setCrownTarget(currentTable ?: currentMatrix ?: currentScroll)
     }
 
     private fun saveTransientState() {
@@ -327,11 +550,12 @@ class MainActivity : Activity() {
 
     private fun render(transition: Transition) {
         val data = repo ?: return
-        crown.target = null
+        setCrownTarget(null)
         configureSystemBars()
         rootContainer.setBackgroundColor(tokens.colors.background)
 
-        val ui = MiniUi(this, tokens)
+        val uiCtx = themedUiContext()
+        val ui = MiniUi(uiCtx, tokens)
         val widthDp = initialContentWidthDp()
         val dialogStyle = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
 
@@ -341,7 +565,7 @@ class MainActivity : Activity() {
 
         val pair: Pair<View, ScrollView?> = when (currentPage) {
             Page.HOME -> ChemistryPages.buildHomePage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 repo = data,
                 prefs = prefs,
@@ -363,7 +587,7 @@ class MainActivity : Activity() {
             )
             Page.PERIODIC_GRID -> {
                 val view = PeriodicPages.buildGridPage(
-                    context = this,
+                    context = uiCtx,
                     ui = ui,
                     repo = data,
                     isZh = isZh,
@@ -371,6 +595,8 @@ class MainActivity : Activity() {
                     initialCrownAxis = crownAxis,
                     savedViewport = savedTableViewport,
                     dialogStyle = dialogStyle,
+                    motionEnabled = prefs.motionEnabled,
+                    contentWidthDp = widthDp,
                     onBack = ::navigateBack,
                     onSwitchToList = { replacePage(Page.PERIODIC_LIST, Transition.FADE) },
                     onElementClick = { el ->
@@ -389,7 +615,7 @@ class MainActivity : Activity() {
                 view to null
             }
             Page.PERIODIC_LIST -> PeriodicPages.buildListPage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 repo = data,
                 isZh = isZh,
@@ -411,7 +637,7 @@ class MainActivity : Activity() {
             Page.ELEMENT_DETAIL -> {
                 val el = data.elementsByNumber[selectedElementZ] ?: data.elements.first()
                 PeriodicPages.buildDetailPage(
-                    context = this,
+                    context = uiCtx,
                     ui = ui,
                     repo = data,
                     element = el,
@@ -435,7 +661,7 @@ class MainActivity : Activity() {
                 )
             }
             Page.SEARCH -> ChemistryPages.buildSearchPage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 repo = data,
                 isZh = isZh,
@@ -464,7 +690,7 @@ class MainActivity : Activity() {
                 },
             )
             Page.EQUATIONS_LIST -> ChemistryPages.buildEquationsListPage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 repo = data,
                 isZh = isZh,
@@ -473,6 +699,7 @@ class MainActivity : Activity() {
                 elementSymbolFilter = eqElementFilter,
                 organicGroupFilter = eqOrganicFilter,
                 contentWidthDp = widthDp,
+                dialogStyle = dialogStyle,
                 onBack = ::navigateBack,
                 onDomainSelected = { d ->
                     selectedEqDomain = d
@@ -496,11 +723,12 @@ class MainActivity : Activity() {
                     scrollPositions[Page.EQUATION_DETAIL.ordinal] = 0
                     navigateTo(Page.EQUATION_DETAIL)
                 },
+                onShowDialog = ::trackDialog,
             )
             Page.EQUATION_DETAIL -> {
                 val eq = data.equations.firstOrNull { it.id == selectedEqId } ?: data.equations.first()
                 ChemistryPages.buildEquationDetailPage(
-                    context = this,
+                    context = uiCtx,
                     ui = ui,
                     repo = data,
                     eq = eq,
@@ -519,7 +747,7 @@ class MainActivity : Activity() {
                 )
             }
             Page.IONS_LIST -> ChemistryPages.buildIonsListPage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 repo = data,
                 isZh = isZh,
@@ -539,10 +767,10 @@ class MainActivity : Activity() {
             )
             Page.ION_DETAIL -> {
                 val ion = data.ions.firstOrNull { it.id == selectedIonId } ?: data.ions.first()
-                ChemistryPages.buildIonDetailPage(this, ui, ion, isZh, ::navigateBack)
+                ChemistryPages.buildIonDetailPage(uiCtx, ui, ion, isZh, ::navigateBack)
             }
             Page.ORGANIC_LIST -> ChemistryPages.buildOrganicListPage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 repo = data,
                 isZh = isZh,
@@ -557,7 +785,7 @@ class MainActivity : Activity() {
             Page.ORGANIC_DETAIL -> {
                 val org = data.organicGroups.firstOrNull { it.id == selectedOrganicId } ?: data.organicGroups.first()
                 ChemistryPages.buildOrganicDetailPage(
-                    context = this,
+                    context = uiCtx,
                     ui = ui,
                     repo = data,
                     org = org,
@@ -577,13 +805,14 @@ class MainActivity : Activity() {
                 )
             }
             Page.SOLUBILITY -> ChemistryPages.buildSolubilityPage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 repo = data,
                 isZh = isZh,
                 matrixMode = solMatrixMode,
                 byCation = solByCation,
                 selectedIonIdx = solSelectedIdx,
+                dialogStyle = dialogStyle,
                 onBack = ::navigateBack,
                 onToggleMatrix = { m ->
                     solMatrixMode = m
@@ -599,10 +828,10 @@ class MainActivity : Activity() {
                     replacePage(Page.SOLUBILITY, Transition.SWAP)
                 },
                 onMatrixCreated = { currentMatrix = it },
-                onShowCellInfo = { msg -> Toast.makeText(this, msg, Toast.LENGTH_SHORT).show() },
+                onShowDialog = ::trackDialog,
             )
             Page.CALCULATOR -> ChemistryPages.buildCalculatorPage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 repo = data,
                 isZh = isZh,
@@ -610,18 +839,18 @@ class MainActivity : Activity() {
                 onBack = ::navigateBack,
                 onFormulaChanged = { calcFormula = it },
             )
-            Page.REFERENCE -> ChemistryPages.buildReferencePage(this, ui, data, isZh, ::navigateBack)
+            Page.REFERENCE -> ChemistryPages.buildReferencePage(uiCtx, ui, data, isZh, ::navigateBack)
             Page.SETTINGS -> ChemistryPages.buildSettingsPage(
-                context = this,
+                context = uiCtx,
                 ui = ui,
                 prefs = prefs,
                 onBack = ::navigateBack,
                 onThemeOrStyleChanged = ::rerender,
                 onLanguageChanged = { recreate() },
-                onCrownChanged = ::rebuildCrownDispatcher,
+                onCrownChanged = ::rebuildCrownConfig,
                 onShowDialog = ::trackDialog,
             )
-            Page.ABOUT -> ChemistryPages.buildAboutPage(this, ui, data, prefs, ::navigateBack, ::trackDialog)
+            Page.ABOUT -> ChemistryPages.buildAboutPage(uiCtx, ui, data, prefs, ::navigateBack, ::trackDialog)
         }
 
         val nextView = pair.first
@@ -639,9 +868,10 @@ class MainActivity : Activity() {
                     MiniTransitions.cancelAndReset(rootContainer.getChildAt(i))
                 }
                 rootContainer.removeAllViews()
-                rootContainer.addView(nextView, FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
-                ))
+                rootContainer.addView(
+                    nextView,
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                )
             }
             Transition.PUSH -> MiniTransitions.pushHorizontal(rootContainer, prevView, nextView, tokens)
             Transition.POP -> {
@@ -649,9 +879,10 @@ class MainActivity : Activity() {
                     MiniTransitions.popHorizontal(rootContainer, prevView, nextView, tokens = tokens)
                 } else {
                     rootContainer.removeAllViews()
-                    rootContainer.addView(nextView, FrameLayout.LayoutParams(
-                        FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
-                    ))
+                    rootContainer.addView(
+                        nextView,
+                        FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                    )
                 }
             }
             Transition.FADE -> {
@@ -659,9 +890,10 @@ class MainActivity : Activity() {
                     MiniTransitions.cancelAndReset(rootContainer.getChildAt(i))
                 }
                 rootContainer.removeAllViews()
-                rootContainer.addView(nextView, FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
-                ))
+                rootContainer.addView(
+                    nextView,
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                )
                 MiniTransitions.enterFadeSlide(nextView, tokens)
             }
             Transition.FADE_PREV -> {
@@ -669,9 +901,10 @@ class MainActivity : Activity() {
                     MiniTransitions.cancelAndReset(rootContainer.getChildAt(i))
                 }
                 rootContainer.removeAllViews()
-                rootContainer.addView(nextView, FrameLayout.LayoutParams(
-                    FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT,
-                ))
+                rootContainer.addView(
+                    nextView,
+                    FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT),
+                )
                 MiniTransitions.enterFadeSlide(nextView, tokens, fromRight = false)
             }
             Transition.SWAP -> MiniTransitions.swapContent(rootContainer, nextView, tokens)
@@ -701,7 +934,7 @@ class MainActivity : Activity() {
         activeDialog?.setOnDismissListener(null)
         activeDialog?.dismiss()
         activeDialog = dialog
-        crown.target = null
+        setCrownTarget(null)
         dialog.setOnDismissListener {
             if (activeDialog === dialog) activeDialog = null
             syncCrownTarget()

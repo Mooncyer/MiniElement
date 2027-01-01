@@ -36,9 +36,16 @@ class SolubilityMatrixView(
 
     private var offsetX = 0f
     private var offsetY = 0f
+    private var selectedRow = -1
+    private var selectedCol = -1
     private val scroller = OverScroller(context)
     private val rect = RectF()
     private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val selectPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = max(1.5f, density * 1.5f)
+        color = tokens.colors.accent
+    }
     private val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         textAlign = Paint.Align.CENTER
         textSize = 11.5f * density
@@ -85,6 +92,9 @@ class SolubilityMatrixView(
             val col = ((e.x - headerW - offsetX) / (cellW + gap)).toInt()
             val row = ((e.y - headerH - offsetY) / (cellH + gap)).toInt()
             if (row in data.cations.indices && col in data.anions.indices) {
+                selectedRow = row
+                selectedCol = col
+                invalidate()
                 val c = data.cations[row]
                 val a = data.anions[col]
                 val code = data.matrix[c.id]?.getOrNull(col) ?: "N"
@@ -111,6 +121,10 @@ class SolubilityMatrixView(
         isClickable = true
         contentDescription = context.getString(R.string.solubility_title)
     }
+
+    /** Reports whether the matrix can still scroll vertically along [direction] (+1 or -1). */
+    fun canHandleCrown(direction: Int): Boolean =
+        if (direction > 0) offsetY > -maxScrollY() + 0.5f else offsetY < -0.5f
 
     override fun scrollBy(x: Int, y: Int) {
         offsetX -= x
@@ -178,6 +192,11 @@ class SolubilityMatrixView(
                 rect.set(x, y, x + cellW, y + cellH)
                 fillPaint.color = bg
                 canvas.drawRoundRect(rect, radius, radius, fillPaint)
+                if (r == selectedRow && c == selectedCol) {
+                    val half = selectPaint.strokeWidth * 0.5f
+                    rect.inset(half, half)
+                    canvas.drawRoundRect(rect, (radius - half).coerceAtLeast(1f), (radius - half).coerceAtLeast(1f), selectPaint)
+                }
                 textPaint.color = fg
                 canvas.drawText(codeLabels[code] ?: code, x + cellW * 0.5f, y + cellH * 0.5f + textOffset, textPaint)
             }

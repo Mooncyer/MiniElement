@@ -4,8 +4,10 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -24,14 +26,23 @@ import mini.ui.MiniTokens
 import mini.ui.MiniUi
 import kotlin.math.roundToInt
 
+/** Width threshold below which rectangular watches use single-column cards & single header action. */
+internal const val NARROW_WATCH_MAX_WIDTH_DP = 260f
+
+/** Width threshold required before placing two key-value property cards side-by-side. */
+internal const val MIN_TWO_COLUMN_KV_WIDTH_DP = 320f
+
 internal fun Context.dp(value: Int): Int = (value * resources.displayMetrics.density).roundToInt()
 
 internal fun fullWidth(topMarginPx: Int = 0): LinearLayout.LayoutParams =
     LinearLayout.LayoutParams(MATCH_PARENT, WRAP_CONTENT).apply { topMargin = topMarginPx }
 
+internal fun isNarrowWatch(contentWidthDp: Float): Boolean =
+    !contentWidthDp.isFinite() || contentWidthDp < NARROW_WATCH_MAX_WIDTH_DP
+
 /**
- * Scales columns smoothly from 200dp watches (1 col) -> rectangular watches (2 cols)
- * -> phones (2 cols) -> tablets/car head units (3–4 cols).
+ * Scales columns conservatively so narrow rectangular watches (189–259dp) stay crisp single-column
+ * while phones (260–559dp), tablets (560–819dp), and car head units (820dp+) expand smoothly.
  */
 internal fun adaptiveColumns(availableWidthDp: Float, fontScale: Float, isRound: Boolean, maxCols: Int = 4): Int {
     if (isRound || !availableWidthDp.isFinite() || !fontScale.isFinite() || fontScale <= 0f) return 1
@@ -39,7 +50,7 @@ internal fun adaptiveColumns(availableWidthDp: Float, fontScale: Float, isRound:
     return when {
         availableWidthDp >= 820f -> minOf(4, maxCols)
         availableWidthDp >= 560f -> minOf(3, maxCols)
-        availableWidthDp >= MiniLayout.MIN_TWO_COLUMN_WIDTH_DP -> minOf(2, maxCols)
+        availableWidthDp >= NARROW_WATCH_MAX_WIDTH_DP -> minOf(2, maxCols)
         else -> 1
     }
 }
@@ -82,6 +93,10 @@ internal fun MiniUi.pill(
     fillColor: Int = tokens.colors.surface,
     textColor: Int = tokens.colors.onSurface,
     bold: Boolean = true,
+    selected: Boolean = false,
+    description: CharSequence? = null,
+    minHeightDp: Int = 36,
+    horizontalPadDp: Int = 10,
     onClick: (() -> Unit)? = null,
 ): TextView = TextView(context).apply {
     text = label
@@ -91,28 +106,42 @@ internal fun MiniUi.pill(
     maxLines = 1
     ellipsize = TextUtils.TruncateAt.END
     gravity = Gravity.CENTER
-    val hPad = context.dp(10)
+    val hPad = context.dp(horizontalPadDp)
     val vPad = context.dp(6)
     setPadding(hPad, vPad, hPad, vPad)
-    background = GradientDrawable().apply {
-        cornerRadius = context.dp(18).toFloat()
+    val radius = context.dp(18).toFloat()
+    val base = GradientDrawable().apply {
+        cornerRadius = radius
         setColor(fillColor)
     }
     if (onClick != null) {
-        minimumHeight = context.dp(34)
+        val rippleColor = if (fillColor == tokens.colors.accent) tokens.colors.pressOverlay else tokens.colors.neutralRipple
+        val mask = GradientDrawable().apply {
+            cornerRadius = radius
+            setColor(Color.WHITE)
+        }
+        background = RippleDrawable(ColorStateList.valueOf(rippleColor), base, mask).mutate()
+        minimumHeight = context.dp(minHeightDp)
         isClickable = true
         isFocusable = true
+        isSelected = selected
+        if (description != null) contentDescription = description
         setOnClickListener { onClick() }
+    } else {
+        background = base
     }
 }
 
 internal fun MiniUi.chipStrip(chips: List<View>): HorizontalScrollView =
     HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
+        isHorizontalFadingEdgeEnabled = true
+        setFadingEdgeLength(context.dp(14))
         overScrollMode = View.OVER_SCROLL_NEVER
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
+            setPaddingRelative(0, 0, context.dp(8), 0)
             chips.forEachIndexed { idx, v ->
                 addView(v, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                     if (idx > 0) marginStart = context.dp(tokens.dimensions.spaceXs)
@@ -122,17 +151,93 @@ internal fun MiniUi.chipStrip(chips: List<View>): HorizontalScrollView =
         addView(row, ViewGroup.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
     }
 
-internal fun MiniUi.kvRow(key: CharSequence, value: CharSequence, valueColor: Int = tokens.colors.onSurface): View =
-    LinearLayout(context).apply {
+internal fun MiniUi.selectionRow(
+    label: CharSequence,
+    selected: Boolean,
+    onClick: () -> Unit,
+): View {
+    val c = tokens.colors
+    val trailing = if (selected) tintedIcon(R.drawable.ic_check, c.accent, sizeDp = 20) else null
+    val fill = if (selected) compositeAlpha(c.accent, c.surface, 0.14f) else c.surface
+    val radius = context.dp(tokens.dimensions.radius).toFloat()
+    val base = GradientDrawable().apply {
+        cornerRadius = radius
+        setColor(fill)
+    }
+    val mask = GradientDrawable().apply {
+        cornerRadius = radius
+        setColor(Color.WHITE)
+    }
+    return LinearLayout(context).apply {
         orientation = LinearLayout.HORIZONTAL
         gravity = Gravity.CENTER_VERTICAL
-        minimumHeight = context.dp(32)
-        addView(makeText(key, tokens.dimensions.captionSp, tokens.colors.muted),
-            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = context.dp(8) })
-        addView(makeText(value, tokens.dimensions.captionSp, valueColor, bold = true).apply {
-            gravity = Gravity.END
-        }, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT))
+        minimumHeight = context.dp(tokens.dimensions.touchMin)
+        val h = context.dp(tokens.dimensions.spaceMd)
+        val v = context.dp(tokens.dimensions.spaceSm)
+        setPaddingRelative(h, v, h, v)
+        background = RippleDrawable(ColorStateList.valueOf(c.neutralRipple), base, mask).mutate()
+        isClickable = true
+        isFocusable = true
+        isSelected = selected
+        contentDescription = label
+        addView(
+            makeText(label, tokens.dimensions.bodySp, if (selected) c.accent else c.onSurface, bold = selected).apply {
+                importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+            },
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
+                if (trailing != null) marginEnd = context.dp(tokens.dimensions.spaceSm)
+            },
+        )
+        if (trailing != null) {
+            addView(trailing, LinearLayout.LayoutParams(context.dp(20), context.dp(20)))
+        }
+        setOnClickListener { onClick() }
     }
+}
+
+private fun compositeAlpha(overlay: Int, base: Int, alpha: Float): Int {
+    val inv = 1f - alpha
+    val r = (Color.red(base) * inv + Color.red(overlay) * alpha).roundToInt().coerceIn(0, 255)
+    val g = (Color.green(base) * inv + Color.green(overlay) * alpha).roundToInt().coerceIn(0, 255)
+    val b = (Color.blue(base) * inv + Color.blue(overlay) * alpha).roundToInt().coerceIn(0, 255)
+    return Color.rgb(r, g, b)
+}
+
+/** Displays a key-value pair horizontally when compact, or stacks cleanly when value is long. */
+internal fun MiniUi.kvRow(
+    key: CharSequence,
+    value: CharSequence,
+    valueColor: Int = tokens.colors.onSurface,
+    autoStackThreshold: Int = 20,
+): View {
+    val combinedLen = visualUnits(key) + visualUnits(value)
+    if (combinedLen > autoStackThreshold || value.contains('\n')) {
+        return kvStacked(key, value, valueColor)
+    }
+    return LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER_VERTICAL
+        minimumHeight = context.dp(28)
+        addView(
+            makeText(key, tokens.dimensions.captionSp, tokens.colors.muted),
+            LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply { marginEnd = context.dp(8) },
+        )
+        addView(
+            makeText(value, tokens.dimensions.captionSp, valueColor, bold = true).apply {
+                gravity = Gravity.END
+            },
+            LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT),
+        )
+    }
+}
+
+private fun visualUnits(text: CharSequence): Int {
+    var total = 0
+    for (i in 0 until text.length) {
+        total += if (text[i].code > 0x7F) 2 else 1
+    }
+    return total
+}
 
 internal fun MiniUi.kvStacked(key: CharSequence, value: CharSequence, valueColor: Int = tokens.colors.onSurface): View =
     column(2).apply {

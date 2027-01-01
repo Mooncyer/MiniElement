@@ -99,6 +99,8 @@ class PeriodicTableView(
             }
         }
 
+    var motionEnabled: Boolean = true
+
     var crownAxis: CrownAxis = CrownAxis.Y
 
     private val scroller = OverScroller(context)
@@ -138,6 +140,12 @@ class PeriodicTableView(
     private val groupHeaders = Array(18) { (it + 1).toString() }
 
     private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
+        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+            zoomAnimator?.cancel()
+            scroller.forceFinished(true)
+            return true
+        }
+
         override fun onScale(detector: ScaleGestureDetector): Boolean {
             zoomAnimator?.cancel()
             scroller.forceFinished(true)
@@ -194,6 +202,11 @@ class PeriodicTableView(
                 onElementClick(item)
                 return true
             }
+            val slotRow = hitTestPlaceholderSlot(e.x, e.y)
+            if (slotRow != null) {
+                panToRow(slotRow)
+                return true
+            }
             return false
         }
 
@@ -247,6 +260,13 @@ class PeriodicTableView(
     fun zoomIn() = animateZoomTo((scale * 1.32f).coerceIn(minScale, maxScale), width * 0.5f, height * 0.5f)
     fun zoomOut() = animateZoomTo((scale / 1.32f).coerceIn(minScale, maxScale), width * 0.5f, height * 0.5f)
     fun fitTable() = animateZoomTo(minScale, width * 0.5f, height * 0.5f)
+
+    /** Reports whether the canvas can still scroll or zoom along [direction] (+1 or -1). */
+    fun canHandleCrown(direction: Int): Boolean = when (crownAxis) {
+        CrownAxis.Y -> if (direction > 0) offsetY > -maxScrollY() + 0.5f else offsetY < -0.5f
+        CrownAxis.X -> if (direction > 0) offsetX > -maxScrollX() + 0.5f else offsetX < -0.5f
+        CrownAxis.ZOOM -> if (direction > 0) scale > minScale + 0.005f else scale < maxScale - 0.005f
+    }
 
     /** Consumes crown delta (called by Activity's CrownDispatcher target wrapper or direct route). */
     fun handleCrownPixels(dyPixels: Int) {
@@ -337,7 +357,7 @@ class PeriodicTableView(
         zoomAnimator?.cancel()
         scroller.forceFinished(true)
         val startScale = scale
-        if (!MiniTransitions.isEnabled(context) || kotlin.math.abs(targetScale - startScale) < 0.005f) {
+        if (!motionEnabled || !MiniTransitions.isEnabled(context) || kotlin.math.abs(targetScale - startScale) < 0.005f) {
             applyZoomAround(targetScale, focusX, focusY)
             return
         }
@@ -415,6 +435,28 @@ class PeriodicTableView(
         return null
     }
 
+    private fun hitTestPlaceholderSlot(x: Float, y: Float): Int? {
+        val wx = (x - offsetX) / scale
+        val wy = (y - offsetY) / scale
+        val col = floor((wx - padBase) / (baseCellW + baseGap)).toInt()
+        if (col != 2) return null
+        val cellLeft = padBase + col * (baseCellW + baseGap)
+        if (wx < cellLeft || wx > cellLeft + baseCellW) return null
+        val top5 = rowTopUnscaled(5)
+        if (wy >= top5 && wy <= top5 + baseCellH) return 8
+        val top6 = rowTopUnscaled(6)
+        if (wy >= top6 && wy <= top6 + baseCellH) return 9
+        return null
+    }
+
+    private fun panToRow(row: Int) {
+        scroller.forceFinished(true)
+        zoomAnimator?.cancel()
+        offsetY = height * 0.35f - rowTopUnscaled(row) * scale
+        clampOffsets()
+        invalidate()
+    }
+
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
         canvas.drawColor(tokens.colors.background)
@@ -489,7 +531,9 @@ class PeriodicTableView(
 
                 if (filterActive && match) {
                     strokePaint.color = style.badge
-                    canvas.drawRoundRect(cellRect, radius, radius, strokePaint)
+                    val half = strokePaint.strokeWidth * 0.5f
+                    cellRect.inset(half, half)
+                    canvas.drawRoundRect(cellRect, (radius - half).coerceAtLeast(1f), (radius - half).coerceAtLeast(1f), strokePaint)
                 }
 
                 val textAlpha = if (match) 255 else 72
