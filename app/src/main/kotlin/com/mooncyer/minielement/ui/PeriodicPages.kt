@@ -10,7 +10,6 @@ import android.graphics.drawable.RippleDrawable
 import android.os.Build
 import android.util.TypedValue
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
@@ -28,6 +27,7 @@ import com.mooncyer.minielement.data.MatterState
 import mini.ui.MiniAction
 import mini.ui.MiniButtonStyle
 import mini.ui.MiniConfirmStyle
+import mini.ui.MiniHaptics
 import mini.ui.MiniUi
 
 enum class BrowseMode { ALL, CATEGORY, PERIOD, GROUP, BLOCK, STATE }
@@ -196,7 +196,7 @@ internal object PeriodicPages {
         return root
     }
 
-    private fun compactIconBtn(
+    internal fun compactIconBtn(
         context: Context,
         ui: MiniUi,
         drawableRes: Int,
@@ -500,12 +500,12 @@ internal object PeriodicPages {
             gravity = Gravity.CENTER_VERTICAL
             lateinit var prev: View
             prev = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.prev_element)) {
-                prev.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                MiniHaptics.tap(prev)
                 onNavigateElement(element.z - 1)
             }.apply { isEnabled = element.z > 1 }
             lateinit var next: View
             next = ui.iconButton(context.getDrawable(R.drawable.ic_forward)!!, context.getString(R.string.next_element)) {
-                next.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                MiniHaptics.tap(next)
                 onNavigateElement(element.z + 1)
             }.apply { isEnabled = element.z < 118 }
             addView(prev)

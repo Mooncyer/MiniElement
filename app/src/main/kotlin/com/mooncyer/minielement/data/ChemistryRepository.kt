@@ -146,6 +146,12 @@ class ChemistryRepository private constructor(
         @Volatile
         private var cached: ChemistryRepository? = null
 
+        fun clearCache() {
+            synchronized(this) {
+                cached = null
+            }
+        }
+
         fun load(assets: AssetManager): ChemistryRepository {
             cached?.let { return it }
             synchronized(this) {

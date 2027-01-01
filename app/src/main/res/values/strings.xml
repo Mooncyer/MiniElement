@@ -259,6 +259,7 @@
     <string name="gradient_buttons_dark_only">Dark theme only</string>
     <string name="fullscreen_dialogs">Fullscreen dialogs</string>
     <string name="motion_enabled">Transitions &amp; motion</string>
+    <string name="home_swipe_preview">Swipe to home preview</string>
     <string name="section_language">Language</string>
     <string name="lang_system">Follow system</string>
     <string name="lang_zh">简体中文</string>
@@ -266,28 +267,37 @@
     <string name="section_table_prefs">Periodic Table</string>
     <string name="default_view_grid">Default: Grid</string>
     <string name="default_view_list">Default: List</string>
-    <string name="section_crown">Watch Crown</string>
-    <string name="crown_enabled">Crown scrolling</string>
-    <string name="crown_mode_oppo">OPPO Watch (REL_WHEEL)</string>
-    <string name="crown_mode_standard">Standard Rotary (API 26+)</string>
+    <string name="section_crown">Crown &amp; controls</string>
+    <string name="crown_enabled">Custom crown dispatch</string>
+    <string name="crown_mode_standard">Standard (auto wheel/rotary)</string>
+    <string name="crown_mode_wheel">Vertical wheel (REL_WHEEL)</string>
+    <string name="crown_mode_rotary">Rotary encoder (Wear OS)</string>
+    <string name="crown_mode_standard_short">Standard</string>
+    <string name="crown_mode_wheel_short">Wheel</string>
+    <string name="crown_mode_rotary_short">Rotary</string>
+    <string name="crown_summary_native">System default scrolling</string>
+    <string name="crown_summary_custom">%1$s · %2$d dp</string>
     <string name="crown_speed">Crown sensitivity</string>
     <string name="crown_speed_value">%1$d dp</string>
+    <string name="section_about">About &amp; updates</string>
     <string name="section_actions">Defaults</string>
     <string name="restore_defaults">Restore defaults</string>
     <string name="restore_defaults_msg">Reset theme, language, crown, and table view settings to default?</string>
 
-    <!-- About & Easter Egg -->
+    <!-- About -->
     <string name="about_title">About</string>
     <string name="about_version">Version %1$s</string>
+    <string name="about_version_code">Version %1$s (%2$d)</string>
+    <string name="about_package">Package: %1$s</string>
     <string name="about_desc">A lightweight, fully offline periodic table and chemistry companion built for smartwatches (200dp+), phones, tablets, and head units.</string>
     <string name="about_privacy">Privacy: Zero network permissions, zero ads, zero telemetry.</string>
     <string name="about_credits_header">Credits &amp; License</string>
-    <string name="about_miniui">Built with MiniUI 0.2.0-Beta (AGPL-3.0-only)</string>
+    <string name="about_miniui">Built with MiniUI 0.2.2-Beta (AGPL-3.0-only)</string>
     <string name="about_license">License: GNU AGPL-3.0-only</string>
     <string name="about_origin">Rewritten and scientifically audited from the discontinued open-source Wear Periodic Table (腕上周期表) concept.</string>
     <string name="about_data_note">All 118 element properties, %1$d equations, %2$d ion tests, and %3$d organic groups were verified with balanced stoichiometry.</string>
-    <string name="muyu_title">Wooden Fish</string>
-    <string name="muyu_tap">Tap for +1 Merit</string>
-    <string name="muyu_merit">Merit: %1$d</string>
-    <string name="muyu_hint">Easter egg honoring original app assets (haptic tap).</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="updates_url" translatable="false">https://github.com/Mooncyer/MiniElement/releases</string>
+    <string name="updates_no_handler">No browser found. Visit: %1$s</string>
+    <string name="copy_address">Copy URL</string>
 </resources>

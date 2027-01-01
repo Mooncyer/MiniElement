@@ -1,85 +1,70 @@
 # MiniElement
 
-MiniElement 是一款专为 Android 智能手表设计的全离线化学知识查询工具，基于 [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI) 原生 Kotlin View 组件库重构重写。
+[![CI](https://github.com/Mooncyer/MiniElement/actions/workflows/ci.yml/badge.svg)](https://github.com/Mooncyer/MiniElement/actions/workflows/ci.yml)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Mooncyer/MiniElement?display_name=tag)](https://github.com/Mooncyer/MiniElement/releases)
 
-当前正式版本：**`0.0.4`**（`versionCode=5`，安装包约 `259K`，支持 `armeabi-v7a` / `arm64-v8a`，兼容 Android 6.0+ / 目标 Android 11）。
+MiniElement 是一款专为 Android 智能手表设计的全离线化学知识查询工具，基于 [MiniUI 0.2.2-Beta](https://github.com/Mooncyer/MiniUI) 原生 Kotlin View 全栈框架构建，同时适配手机、平板与车机大屏。
 
-[English](README_EN.md)
-
-## 下载与安装
-
-请前往本仓库 [Releases 页面](https://github.com/Mooncyer/MiniElement/releases/latest) 下载正式签名的 `MiniElement-0.0.4.apk` 与校验文件 `SHA256SUMS.txt`：
-
-```bash
-sha256sum -c SHA256SUMS.txt
-adb install -r MiniElement-0.0.4.apk
-```
-
-应用使用 PKCS#12 正式签名发布；从 `0.0.1-Beta` / `0.0.2-Beta` / `0.0.3` 可直接覆盖升级安装，无需卸载。
+[English README](README_EN.md)
 
 ## 核心特性
 
-- **全离线、零权限、零广告**：不请求任何联网或存储权限，数据完全内置，冷启动迅速，体积轻量。
-- **交互式元素周期表（118 种元素）**：
-  - 硬件加速 2D 网格视图（标准 18 列 × 7 周期 + 镧系/锕系），支持惯性拖动（`OverScroller`）、双指缩放、双击适配与按类别/放射性筛选；
-  - 列表分组浏览（全部 / 类别 / 周期 / 族 / 分区 / 物态）；
-  - 完整元素详情页：静态矢量电子层示意图（`BohrAtomView`）、简写/完整电子排布、氧化态、理化参数、发现年份、中英双语简介及关联方程式跳转。
-- **化学方程式库（349 条）**：覆盖中国大陆人教版初中（九上/九下）与高中（必修 1/2、选必 1/2/3）全部核心教科书反应（含 180 条无机、32 条原理与电化学、137 条有机），全部经原子、电荷及高分子重复单元守恒校验；提供两级筛选（`全部 / 初中 / 无机 / 原理 / 有机` + 7 册教材或专题分组），并在详情页标明教材册次、专题与离子方程式，支持一键复制与双向词条跳转。
-- **有机官能团（20 种）**：涵盖烷烃、烯烃、炔烃、苯环、甲基、乙基、卤原子、醇羟基、酚羟基、醚键、醛基、酮羰基、羧基、酸酐、酯基、氨基、酰胺基、硝基、氰基与磺酸基；含结构式、基团式量、极性、溶解性、典型反应、特征鉴别、安全提示及关联方程式数量统计与直达跳转。
-- **双向词条互联与综合检索**：
-  - 方程式详情页支持点击**关联官能团芯片**与**涉及元素芯片**直达对应词条；
-  - 有机官能团详情页提供「查看相关方程式（N）」入口及代表反应预览；
-  - 综合检索支持元素符号/名称/拼音/原子序数、化学式（含下标自动归一）、教材册次（如 `选必3`）、反应类型、实验现象与官能团名称。
-- **离子检验（26 种阴阳离子）**：含检测试剂、步骤、现象、焰色提示与干扰排除说明。
-- **溶解性表**：支持按阳离子/阴离子反查及带冻结表头的 2D 完整矩阵（室温约 20°C）。
-- **摩尔质量计算器**：递归下降化学式解析器，支持括号 `()`/`[]`、结晶水（`·`/`.`）与 Unicode 下标，输出总摩尔质量与各元素质量占比。
-- **常用参考手册**：金属活动性顺序、焰色反应、常用酸碱指示剂与基础理化常数。
-- **手表与大屏适配**：最小设计宽度 `200dp`（兼容圆屏 14%/16% 安全留白），并按可用净宽平滑扩展为 2–4 列（手机 / 平板 / 车机）。
-- **OPPO Watch 表冠适配**：集成 MiniUI `CrownDispatcher`，默认 `OPPO` 模式（兼容 `REL_WHEEL` 多轴映射并绕开不兼容 RSB），支持在周期表网格内切换纵向 / 横向 / 缩放控制，也可切换 `STANDARD` 模式与灵敏度（`dp/unit`）。
-- **主题、动效与多语言**：默认深色（OLED）并完整适配浅色模式与跟随系统，元素与溶解性徽标均通过 WCAG AA（≥ 4.5:1）对比度单测；完整支持简体中文与英文（支持应用内手动切换）；基于时间戳驱动的物理动画，自然适配 60Hz 与 120Hz 屏幕且静止页面零重绘。
+- **交互式元素周期表（118 种元素）**：硬件加速 2D 网格（18 列 × 7 周期 + 镧系/锕系），支持惯性拖动、双指缩放、双击适配与筛选；列表多维分组浏览；详情页包含矢量电子层示意图（`BohrAtomView`）、理化参数与关联方程式跳转。
+- **核验化学方程式库（349 条）**：覆盖人教版初高中全册核心反应（180 条无机、32 条原理与电化学、137 条有机），全部经原子与电荷守恒校验；支持两级筛选、一键复制及与官能团/元素的双向跳转。
+- **有机官能团（20 种）与离子检验（26 种）**：完整理化性质、鉴别步骤、干扰排除与关联反应预览；另含冻结表头可缩放 2D 溶解性矩阵（支持表冠/双击滑动/双指缩放与双击复位）、递归下降摩尔质量计算器及常用理化参考手册。
+- **手表全栈体验与预见性返回桌面**：统一接入 `MiniSwipeBackLayout`（自动避开周期表与溶解性画布）、`MiniBackDispatcher`、`MiniHomeExit`（退出时同步移除空任务）、`MiniDialogSwipe` 与透明窗口主题；换用新 XML 自适应应用图标。
+- **表冠适配与渐进式设置页**：移除旧版 `CrownMode.OPPO` 兼容路径，改用 `MiniUI 0.2.2-Beta` 的 `CrownDispatcher`（`STANDARD` / `VERTICAL_WHEEL` / `ROTARY_ENCODER`）与边界透传；修正元素周期表与溶解性矩阵的表冠缩放方向（顺时针放大、逆时针缩小，锚点为屏幕中心）并补齐双击滑动缩放、双指缩放与双击平滑复位；设置页重构为「外观 / 表冠与交互 / 语言 / 元素周期表 / 关于与更新 / 恢复默认」二级结构，新增零网络 `ACTION_VIEW` 检查更新。
+- **生命周期与内存治理**：数据加载完成后即刻回收后台 `loaderExecutor`；补充 `onStop()` 停止画布瞬时动效与 `onTrimMemory()` 清理仓库缓存。
+- **科学审计与精简**：修正原《腕上周期表 2.0》中 Cd/In/Pm/Pd/I/Pb/Og 元素参数、离子检验与未配平方程式错误，移除根目录旧参考 APK 产物与电子木鱼彩蛋。
 
-## 版本更新记录
+## 下载与安装
 
-- **0.0.4（正式版）**
-  - 基于真实智能手表（`OWW211`，`189dp × 248dp` 矩形屏 / Android 11）完成 UI/UX 全面审查与优化，符合《面向手表的应用基础开发规范》；
-  - 修正极窄屏响应式断点（`< 260dp` 强制单列，详情属性双卡 `>= 320dp` 才并排），彻底修复首页、元素列表、离子检验、有机官能团、方程式列表及元素详情的截断与竖排挤压；
-  - 新增中文应用名 **「周期表」**（英文保持 `MiniElement`），窄屏首页标题栏仅保留单一设置入口（完整无截断）；
-  - 周期表网格顶栏重构为 `[<] 元素周期表 [⋮]`（单点即用操作菜单），底栏按钮统一 `34dp` 且完整适配 `189dp` 零裁切；筛选弹窗升级为单点即用带 `✓` 勾选列表；
-  - 摩尔质量计算器复制操作移至顶栏，新增手表专用符号/下标快捷输入行，修复 `g/mol` 断行；综合检索新增一键清空与截断提示；溶解性矩阵底部改用内联实时状态栏替代易裁切 `Toast`；
-  - 补齐 `values-night` 与 API 29+ `forceDarkAllowed="false"` 防反色污染、`ContextThemeWrapper` 独立深浅组件包裹、左边缘滑动返回（避开交互画布/滑块/横滑条）、表冠边界守卫，以及全套徽标 WCAG AA（≥ 4.5:1）对比度单测；
-  - 方程式库二级筛选在窄屏收折为紧凑选择芯片，横向芯片栏接缝修复并带渐隐提示，Bohr 原子图按窄屏自适应缩放，关闭表冠开关时自动禁用关联子选项。
-- **0.0.3（正式版）**
-  - 方程式库扩充至 **349 条**，完整覆盖人教版初中（九上/九下）与高中（必修 1/2、选必 1/2/3）核心教科书反应，并补充 37 条高频缺漏反应与 `bp4` / `fe18` / `abs11` 校正；
-  - 有机官能团扩充至 **20 种**（新增烷烃与酸酐）；
-  - 上线「领域/学段 + 册次/专题」两级筛选、综合检索增强与 **方程式 ⇄ 官能团 / 元素** 双向词条跳转；
-  - 「关于」页数据统计改为动态读取。
-- **0.0.2-Beta**
-  - 升级至 `MiniUI 0.2.0-Beta`，返回与全屏弹窗退场改用 `standardEasing`，并获得 `push`/`pop` 残留清理与 Z 序加固；
-  - 新增 `FADE_PREV` 修复元素详情页“上一个元素”滑入方向，为筛选/分组/溶解性表切换接入 `MiniTransitions.swapContent`；
-  - 加固 `PeriodicTableView.clampOffsets()` 布局前保护。
-- **0.0.1-Beta**
-  - 基于 `MiniUI` 完成原《腕上周期表 2.0》的全面重构、纠错与中英双语化，交付 118 种元素、77 条核验方程式、26 种离子检验、18 种有机官能团、溶解性表、摩尔质量计算器、参考手册与 OPPO Watch 表冠适配。
+请前往 [GitHub Releases](https://github.com/Mooncyer/MiniElement/releases/latest) 下载正式签名的 `MiniElement-0.1.0-Beta.apk` 与 `SHA256SUMS.txt`：
 
-## 相比原版《腕上周期表 2.0》的纠错与补全
+```bash
+sha256sum -c SHA256SUMS.txt
+adb install -r MiniElement-0.1.0-Beta.apk
+```
 
-原版 APK 已停止维护且存在大量缺失与 AI 生成错误，本项目重构时已全面审计修复：
-- 补全原版 **44–118 号元素**缺失的中文简介、密度与物理参数，并补充全套 **118 种元素英文数据与拼音**。
-- 修正 **Cd (48)** 电负性误填为电离能（`8.95` → `1.69`）、**In (49)** 电离能错位、**Pm (61)** 中文名误标为“镨”（已修正为“钷”）、**Pd (46)** 壳层分布、**I (53)** 熔点（`133.55°C` → `113.7°C`）、**Pb (82)** 沸点（`1479°C` → `1749°C`）、**Og (118)** 预测物态与半衰期等错误。
-- 修正原版 **SO₄²⁻** 离子检验误抄 NO₃⁻ 铜/浓硫酸方程式、**Ca²⁺** 碳酸钠溶解误写、**Fe³⁺** 普鲁士蓝电荷不守恒、**SO₃²⁻** 氧化还原未配平、**NO₃⁻** 方程式混写等错误。
-- 修正原版 `na8`、`na11`、`na17`、`na19–na21`、`al4–al19` 等多条未配平或虚构离子方程式，并扩充覆盖人教版初高中全册的 **349 条**核验反应与 **20 种**有机官能团。
-- 移除原版已失效的联网账号/AI/社区接口与多余敏感权限（如 `MANAGE_EXTERNAL_STORAGE`、`REQUEST_INSTALL_PACKAGES`），保留“电子木鱼”无音频触感彩蛋（在“关于”页面连续点击版本号 5 次触发）。
+> **重要升级提示**：自 `0.1.0-Beta` 起，`applicationId` 已由 `com.mooncyer.minielement` 变更为 **`mini.element`**（仅变更 APK 包名，保留源码 `namespace`）。**无法从旧版 `0.0.1-Beta`–`0.0.4` 直接覆盖升级，请先卸载旧版后再安装新版。**
+
+## 权限与隐私
+
+- **零权限**：不申请 `INTERNET`、存储或任何敏感权限，数据完全内置离线运行，零广告、零遥测。
+- 「检查更新」仅通过系统浏览器打开 Releases 地址，无浏览器时弹窗提供复制链接。
+
+## 技术栈与环境要求
+
+| 项目 | 配置 |
+| --- | --- |
+| Application ID | `mini.element`（`namespace` 保持 `com.mooncyer.minielement`） |
+| 版本 | `0.1.0-Beta`（`versionCode=6`） |
+| UI 框架 | [MiniUI 0.2.2-Beta](https://github.com/Mooncyer/MiniUI)（本地 Maven + SHA-256 校验） |
+| 最低 / 目标 / 编译 SDK | API 23 / API 30 / API 36 |
+| ABI | `armeabi-v7a`、`arm64-v8a` |
+| 工具链 | Kotlin `2.5.0`、AGP `9.5.3`、Gradle `9.9.4`、JDK 17+ |
 
 ## 从源码构建
 
-需要 JDK 17+ 与 Android SDK Platform 36（Build Tools 36.0.0）。`third_party/miniui-0.2.0-Beta/` 已内置经 SHA-256 校验的 `MiniUI 0.2.0-Beta` Maven 交付包，可离线构建。
+`third_party/miniui-0.2.2-Beta/` 已内置 `MiniUI 0.2.2-Beta` 本地 Maven 仓库并在 Gradle 配置期执行 `.sha256` 校验，可完全离线构建：
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 ```
 
-在推送 `*-Beta`、`release/**` 分支或手动触发 `workflow_dispatch` 时，CI 会使用 GitHub Actions Secrets（`MINIELEMENT_SIGNING_STORE_BASE64`、`MINIELEMENT_SIGNING_STORE_PASSWORD`、`MINIELEMENT_SIGNING_KEY_ALIAS`、`MINIELEMENT_SIGNING_KEY_PASSWORD`）通过 `-PrequireReleaseSigning=true` 构建并校验 PKCS#12 正式签名 APK，作为审查附件上传。
+Windows PowerShell 可用 `gradlew.bat` 替代 `./gradlew`。CI 在 `*-Beta`、`release/**` 分支或手动触发时启用 `-PrequireReleaseSigning=true` 强制 PKCS#12 正式签名与验签。
+
+## 目录结构
+
+| 目录 | 用途 |
+| --- | --- |
+| [`app/src/main/assets/data/`](app/src/main/assets/data/) | 内置 JSON 数据集（118 元素 / 349 方程式 / 26 离子 / 20 官能团 / 参考表） |
+| [`app/src/main/kotlin/`](app/src/main/kotlin/) | Kotlin 原生 View 页面、自定义 2D 画布视图与解析器 |
+| [`app/src/test/`](app/src/test/) | 11 项 JVM 单元测试（数据守恒完整性、摩尔质量计算器、WCAG AA 对比度、表冠缩放方向） |
+| [`third_party/miniui-0.2.2-Beta/`](third_party/miniui-0.2.2-Beta/) | 固定版本的 MiniUI 0.2.2-Beta 本地 Maven 仓库与校验文件 |
 
 ## 许可证
 
-本项目采用 [GNU Affero 通用公共许可证第 3 版](LICENSE)（`AGPL-3.0-only`）。
-界面组件库使用 [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI)（`AGPL-3.0-only`）。
+采用 [GNU Affero 通用公共许可证第 3 版](LICENSE)（`AGPL-3.0-only`）。
+原版《腕上周期表》仅作历史概念参考引用，界面组件库采用 [MiniUI 0.2.2-Beta](https://github.com/Mooncyer/MiniUI)（`AGPL-3.0-only`）。

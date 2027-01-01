@@ -7,9 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
 import android.graphics.Typeface
-import android.view.GestureDetector
 import android.view.MotionEvent
-import android.view.ScaleGestureDetector
 import android.view.View
 import android.widget.OverScroller
 import com.mooncyer.minielement.R
@@ -17,6 +15,7 @@ import com.mooncyer.minielement.data.ElementCategory
 import com.mooncyer.minielement.data.ElementItem
 import mini.ui.MiniTokens
 import mini.ui.MiniTransitions
+import kotlin.math.abs
 import kotlin.math.ceil
 import kotlin.math.floor
 import kotlin.math.max
@@ -60,7 +59,7 @@ enum class CrownAxis { Y, X, ZOOM }
  * - Zero object allocations inside onDraw().
  * - Uses OverScroller + postOnAnimation (elapsed-time physics, identical feel on 60/90/120Hz).
  * - Zero idle redraws: only invalidates while panning, flinging, or zooming.
- * - Supports pan, pinch-zoom, double-tap fit/zoom, and OPPO/Standard crown scroll.
+ * - Supports pan, pinch-zoom, double-tap fit/zoom, and MiniUI CrownDispatcher routing.
  */
 class PeriodicTableView(
     context: Context,
@@ -139,51 +138,20 @@ class PeriodicTableView(
     private val acRowLabel = context.getString(R.string.actinide_row)
     private val groupHeaders = Array(18) { (it + 1).toString() }
 
-    private val scaleDetector = ScaleGestureDetector(context, object : ScaleGestureDetector.SimpleOnScaleGestureListener() {
-        override fun onScaleBegin(detector: ScaleGestureDetector): Boolean {
+    private val zoomHelper = ZoomGestureHelper(
+        context = context,
+        currentScale = { scale },
+        onDownCancel = {
             zoomAnimator?.cancel()
             scroller.forceFinished(true)
-            return true
-        }
-
-        override fun onScale(detector: ScaleGestureDetector): Boolean {
-            zoomAnimator?.cancel()
-            scroller.forceFinished(true)
-            val prevScale = scale
-            val nextScale = (prevScale * detector.scaleFactor).coerceIn(minScale, maxScale)
-            if (nextScale != prevScale) {
-                val fx = detector.focusX
-                val fy = detector.focusY
-                val worldX = (fx - offsetX) / prevScale
-                val worldY = (fy - offsetY) / prevScale
-                scale = nextScale
-                offsetX = fx - worldX * nextScale
-                offsetY = fy - worldY * nextScale
-                clampOffsets()
-                invalidate()
-            }
-            return true
-        }
-    })
-
-    private val gestureDetector = GestureDetector(context, object : GestureDetector.SimpleOnGestureListener() {
-        override fun onDown(e: MotionEvent): Boolean {
-            zoomAnimator?.cancel()
-            scroller.forceFinished(true)
-            return true
-        }
-
-        override fun onScroll(e1: MotionEvent?, e2: MotionEvent, distanceX: Float, distanceY: Float): Boolean {
-            if (scaleDetector.isInProgress) return false
+        },
+        onScroll = { distanceX, distanceY ->
             offsetX -= distanceX
             offsetY -= distanceY
             clampOffsets()
             invalidate()
-            return true
-        }
-
-        override fun onFling(e1: MotionEvent?, e2: MotionEvent, velocityX: Float, velocityY: Float): Boolean {
-            if (scaleDetector.isInProgress) return false
+        },
+        onFling = { velocityX, velocityY ->
             val maxX = maxScrollX().roundToInt()
             val maxY = maxScrollY().roundToInt()
             val startX = (-offsetX).roundToInt().coerceIn(0, maxX)
@@ -194,32 +162,43 @@ class PeriodicTableView(
                 0, maxX, 0, maxY,
             )
             postOnAnimation(flingRunnable)
-            return true
-        }
-
-        override fun onSingleTapConfirmed(e: MotionEvent): Boolean {
-            hitTest(e.x, e.y)?.let { item ->
-                onElementClick(item)
-                return true
+        },
+        onScaleTo = { targetScale, anchorX, anchorY, focusX, focusY ->
+            val prevScale = scale
+            val nextScale = targetScale.coerceIn(minScale, maxScale)
+            if (nextScale != prevScale) {
+                val wx = (anchorX - offsetX) / prevScale
+                val wy = (anchorY - offsetY) / prevScale
+                scale = nextScale
+                offsetX = focusX - wx * nextScale
+                offsetY = focusY - wy * nextScale
+                clampOffsets()
+                invalidate()
             }
-            val slotRow = hitTestPlaceholderSlot(e.x, e.y)
-            if (slotRow != null) {
-                panToRow(slotRow)
-                return true
-            }
-            return false
-        }
-
-        override fun onDoubleTap(e: MotionEvent): Boolean {
-            val target = if (scale < minScale * 1.6f) {
-                min(1.05f, maxScale)
+        },
+        onDoubleTapReset = { tapX, tapY ->
+            val target = if (abs(scale - minScale) > minScale * 0.08f && scale > minScale * 1.15f) {
+                minScale
+            } else if (scale < minScale * 1.15f) {
+                min(1.0f, maxScale)
             } else {
                 minScale
             }
-            animateZoomTo(target, e.x, e.y)
-            return true
-        }
-    })
+            animateZoomTo(target, tapX, tapY)
+        },
+        onSingleTap = { x, y ->
+            hitTest(x, y)?.let { item ->
+                onElementClick(item)
+                return@ZoomGestureHelper true
+            }
+            val slotRow = hitTestPlaceholderSlot(x, y)
+            if (slotRow != null) {
+                panToRow(slotRow)
+                return@ZoomGestureHelper true
+            }
+            false
+        },
+    )
 
     private val flingRunnable = object : Runnable {
         override fun run() {
@@ -261,11 +240,11 @@ class PeriodicTableView(
     fun zoomOut() = animateZoomTo((scale / 1.32f).coerceIn(minScale, maxScale), width * 0.5f, height * 0.5f)
     fun fitTable() = animateZoomTo(minScale, width * 0.5f, height * 0.5f)
 
-    /** Reports whether the canvas can still scroll or zoom along [direction] (+1 or -1). */
+    /** Reports whether the canvas can still scroll or zoom along [direction] (+1 clockwise/down/in or -1). */
     fun canHandleCrown(direction: Int): Boolean = when (crownAxis) {
         CrownAxis.Y -> if (direction > 0) offsetY > -maxScrollY() + 0.5f else offsetY < -0.5f
         CrownAxis.X -> if (direction > 0) offsetX > -maxScrollX() + 0.5f else offsetX < -0.5f
-        CrownAxis.ZOOM -> if (direction > 0) scale > minScale + 0.005f else scale < maxScale - 0.005f
+        CrownAxis.ZOOM -> if (direction > 0) scale < maxScale - 0.005f else scale > minScale + 0.005f
     }
 
     /** Consumes crown delta (called by Activity's CrownDispatcher target wrapper or direct route). */
@@ -285,23 +264,25 @@ class PeriodicTableView(
                 invalidate()
             }
             CrownAxis.ZOOM -> {
-                val factor = (1f - dyPixels * 0.0045f).coerceIn(0.85f, 1.18f)
-                val prevScale = scale
-                val nextScale = (prevScale * factor).coerceIn(minScale, maxScale)
-                if (nextScale != prevScale) {
-                    val fx = width * 0.5f
-                    val fy = height * 0.5f
-                    val wx = (fx - offsetX) / prevScale
-                    val wy = (fy - offsetY) / prevScale
-                    scale = nextScale
-                    offsetX = fx - wx * nextScale
-                    offsetY = fy - wy * nextScale
-                    clampOffsets()
-                    invalidate()
+                val factor = crownZoomFactor(dyPixels)
+                val nextScale = (scale * factor).coerceIn(minScale, maxScale)
+                if (nextScale != scale) {
+                    applyZoomAround(nextScale, width * 0.5f, height * 0.5f)
                 }
             }
         }
     }
+
+    /** Stops pending zoom or fling motion when the host Activity enters background. */
+    fun stopTransientMotion() {
+        removeCallbacks(flingRunnable)
+        scroller.forceFinished(true)
+        zoomAnimator?.cancel()
+        zoomAnimator = null
+        zoomHelper.cancel()
+    }
+
+    override fun canScrollVertically(direction: Int): Boolean = canHandleCrown(direction)
 
     override fun scrollBy(x: Int, y: Int) {
         // Supports MiniUI CrownDispatcher calling view.scrollBy(0, pixels).
@@ -316,9 +297,7 @@ class PeriodicTableView(
     }
 
     override fun onDetachedFromWindow() {
-        removeCallbacks(flingRunnable)
-        scroller.forceFinished(true)
-        zoomAnimator?.cancel()
+        stopTransientMotion()
         super.onDetachedFromWindow()
     }
 
@@ -343,14 +322,13 @@ class PeriodicTableView(
 
     @SuppressLint("ClickableViewAccessibility")
     override fun onTouchEvent(event: MotionEvent): Boolean {
-        val scaled = scaleDetector.onTouchEvent(event)
-        val gestured = gestureDetector.onTouchEvent(event)
+        val handled = zoomHelper.onTouchEvent(event)
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             parent?.requestDisallowInterceptTouchEvent(false)
         } else if (event.actionMasked == MotionEvent.ACTION_DOWN) {
             parent?.requestDisallowInterceptTouchEvent(true)
         }
-        return scaled || gestured || super.onTouchEvent(event)
+        return handled || super.onTouchEvent(event)
     }
 
     private fun animateZoomTo(targetScale: Float, focusX: Float, focusY: Float) {
@@ -364,7 +342,6 @@ class PeriodicTableView(
         val worldX = (focusX - offsetX) / startScale
         val worldY = (focusY - offsetY) / startScale
         zoomAnimator = ValueAnimator.ofFloat(startScale, targetScale).apply {
-            // MiniUI 0.2.0-Beta keeps schemaVersion 2 without pageSwitchMs; reuse dialogEnterMs (160ms) for snappy zoom.
             duration = tokens.motion.dialogEnterMs.toLong()
             interpolator = MiniTransitions.interpolator(tokens.motion.standardEasing)
             addUpdateListener { anim ->

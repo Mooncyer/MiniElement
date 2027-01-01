@@ -5,13 +5,12 @@
         android:allowBackup="false"
         android:enableOnBackInvokedCallback="true"
         android:hardwareAccelerated="true"
-        android:icon="@drawable/ic_launcher"
+        android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
         android:resizeableActivity="true"
         android:supportsRtl="true"
         android:theme="@style/MiniElementTheme">
 
-        <!-- Standalone offline smartwatch app; optional wearable library for OPPO/Wear compatibility. -->
         <meta-data
             android:name="com.google.android.wearable.standalone"
             android:value="true" />

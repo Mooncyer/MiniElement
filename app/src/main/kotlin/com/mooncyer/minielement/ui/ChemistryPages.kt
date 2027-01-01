@@ -1,21 +1,27 @@
 package com.mooncyer.minielement.ui
 
 import android.app.Dialog
+import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
 import android.text.Editable
 import android.text.InputType
 import android.text.TextWatcher
 import android.view.Gravity
-import android.view.HapticFeedbackConstants
 import android.view.View
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.view.inputmethod.EditorInfo
 import android.view.inputmethod.InputMethodManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.ScrollView
+import android.widget.Toast
 import com.mooncyer.minielement.BuildConfig
 import com.mooncyer.minielement.R
 import com.mooncyer.minielement.data.ChemistryRepository
@@ -28,7 +34,9 @@ import mini.ui.CrownMode
 import mini.ui.MiniAction
 import mini.ui.MiniButtonStyle
 import mini.ui.MiniConfirmStyle
+import mini.ui.MiniHaptics
 import mini.ui.MiniStatus
+import mini.ui.MiniThemeMode
 import mini.ui.MiniUi
 import java.util.Locale
 
@@ -55,6 +63,7 @@ internal object ChemistryPages {
         onOpenReference: () -> Unit,
         onOpenSettings: () -> Unit,
         onOpenAbout: () -> Unit,
+        onExitApp: () -> Unit,
     ): Pair<View, ScrollView> {
         val isLight = !ui.tokens.isDark
         val c = ui.tokens.colors
@@ -78,7 +87,12 @@ internal object ChemistryPages {
             settingsBtn
         }
 
-        val scaffold = ui.scrollPage(context.getString(R.string.app_name), action = headerAction, maxLines = 1)
+        val scaffold = ui.scrollPage(
+            context.getString(R.string.app_name),
+            action = headerAction,
+            maxLines = 1,
+            onTitleClick = onExitApp,
+        )
         val body = scaffold.body
 
         // Single primary CTA per MiniUI guideline (ice-blue gradient only in Dark mode).
@@ -675,11 +689,16 @@ internal object ChemistryPages {
         matrixMode: Boolean,
         byCation: Boolean,
         selectedIonIdx: Int,
+        initialCrownAxis: CrownAxis,
+        savedViewport: FloatArray?,
+        motionEnabled: Boolean,
+        contentWidthDp: Float,
         dialogStyle: MiniConfirmStyle,
         onBack: () -> Unit,
         onToggleMatrix: (Boolean) -> Unit,
         onToggleAxis: (Boolean) -> Unit,
         onSelectIon: (Int) -> Unit,
+        onCrownAxisChanged: (CrownAxis) -> Unit,
         onMatrixCreated: (SolubilityMatrixView) -> Unit,
         onShowDialog: (Dialog) -> Unit,
     ): Pair<View, ScrollView?> {
@@ -727,12 +746,75 @@ internal object ChemistryPages {
             val matrix = SolubilityMatrixView(context, sol, ui.tokens) { cat, an, code ->
                 statusBar.text = "$cat + $an → ${solLabel(context, code)}"
                 statusBar.setTextColor(c.accent)
+            }.apply {
+                crownAxis = initialCrownAxis
+                this.motionEnabled = motionEnabled
+                restoreViewportState(savedViewport)
             }
             onMatrixCreated(matrix)
             root.addView(FrameLayout(context).apply {
                 addView(matrix, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
             }, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
             root.addView(statusBar, fullWidth())
+
+            val narrow = isNarrowWatch(contentWidthDp)
+            var axis = initialCrownAxis
+            fun axisTextLong(a: CrownAxis) = context.getString(
+                when (a) {
+                    CrownAxis.Y -> R.string.crown_axis_y
+                    CrownAxis.X -> R.string.crown_axis_x
+                    CrownAxis.ZOOM -> R.string.crown_axis_zoom
+                },
+            )
+            fun axisTextShort(a: CrownAxis) = when (a) {
+                CrownAxis.Y -> "↕ ${context.getString(R.string.crown_axis_y_short)}"
+                CrownAxis.X -> "↔ ${context.getString(R.string.crown_axis_x_short)}"
+                CrownAxis.ZOOM -> "± ${context.getString(R.string.crown_axis_zoom_short)}"
+            }
+            lateinit var axisPill: android.widget.TextView
+            fun cycleAxis() {
+                axis = when (axis) {
+                    CrownAxis.Y -> CrownAxis.X
+                    CrownAxis.X -> CrownAxis.ZOOM
+                    CrownAxis.ZOOM -> CrownAxis.Y
+                }
+                matrix.crownAxis = axis
+                axisPill.text = if (narrow) axisTextShort(axis) else axisTextLong(axis)
+                axisPill.contentDescription = axisTextLong(axis)
+                onCrownAxisChanged(axis)
+            }
+            axisPill = ui.pill(
+                label = if (narrow) axisTextShort(axis) else axisTextLong(axis),
+                fillColor = c.surface,
+                textColor = c.accent,
+                description = axisTextLong(axis),
+                minHeightDp = if (narrow) 34 else 36,
+                horizontalPadDp = if (narrow) 10 else 12,
+                onClick = ::cycleAxis,
+            )
+            val btnSizeDp = if (narrow) 34 else 36
+            val gapDp = if (narrow) 4 else 6
+            val controls = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+                val vPad = context.dp(3)
+                val hPad = context.dp(4)
+                setPaddingRelative(hPad, vPad, hPad, vPad)
+                fun addCtrl(view: View, addGap: Boolean, fixedSizeDp: Int = 0, weight: Float = 0f) {
+                    val lp = when {
+                        fixedSizeDp > 0 -> LinearLayout.LayoutParams(context.dp(fixedSizeDp), context.dp(fixedSizeDp))
+                        weight > 0f -> LinearLayout.LayoutParams(0, WRAP_CONTENT, weight)
+                        else -> LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+                    }
+                    if (addGap) lp.marginStart = context.dp(gapDp)
+                    addView(view, lp)
+                }
+                addCtrl(PeriodicPages.compactIconBtn(context, ui, R.drawable.ic_zoom_out, R.string.zoom_out, btnSizeDp) { matrix.zoomOut() }, addGap = false, fixedSizeDp = btnSizeDp)
+                addCtrl(PeriodicPages.compactIconBtn(context, ui, R.drawable.ic_zoom_in, R.string.zoom_in, btnSizeDp) { matrix.zoomIn() }, addGap = true, fixedSizeDp = btnSizeDp)
+                addCtrl(PeriodicPages.compactIconBtn(context, ui, R.drawable.ic_fit, R.string.zoom_fit, btnSizeDp) { matrix.fitMatrix() }, addGap = true, fixedSizeDp = btnSizeDp)
+                addCtrl(axisPill, addGap = true, weight = if (narrow) 1f else 0f)
+            }
+            root.addView(controls, fullWidth())
             return root to null
         }
 
@@ -1048,25 +1130,118 @@ internal object ChemistryPages {
         return scaffold.page to scaffold.scroll
     }
 
-    fun buildSettingsPage(
+    private fun settingsEntryRow(
+        context: Context,
+        ui: MiniUi,
+        titleRes: Int,
+        summary: CharSequence,
+        onClick: () -> Unit,
+    ): View {
+        val chevron = ImageView(context).apply {
+            val size = context.dp(18)
+            layoutParams = LinearLayout.LayoutParams(size, size)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setImageResource(R.drawable.ic_forward)
+            imageTintList = android.content.res.ColorStateList.valueOf(ui.tokens.colors.muted)
+            importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
+        }
+        return ui.itemRow(
+            title = context.getString(titleRes),
+            subtitle = summary,
+            trailing = chevron,
+            onClick = {
+                MiniHaptics.tap(chevron)
+                onClick()
+            },
+        )
+    }
+
+    fun buildSettingsHomePage(
         context: Context,
         ui: MiniUi,
         prefs: Prefs,
         onBack: () -> Unit,
-        onThemeOrStyleChanged: () -> Unit,
-        onLanguageChanged: () -> Unit,
-        onCrownChanged: () -> Unit,
+        onOpenAppearance: () -> Unit,
+        onOpenCrown: () -> Unit,
+        onOpenLanguage: () -> Unit,
+        onOpenTablePrefs: () -> Unit,
+        onOpenAbout: () -> Unit,
+        onResetDefaults: () -> Unit,
         onShowDialog: (Dialog) -> Unit,
     ): Pair<View, ScrollView> {
         val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
         val scaffold = ui.scrollPage(context.getString(R.string.settings_title), leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
+
+        val themeSummary = context.getString(
+            when (prefs.themeMode) {
+                MiniThemeMode.DARK -> R.string.theme_dark
+                MiniThemeMode.LIGHT -> R.string.theme_light
+                MiniThemeMode.SYSTEM -> R.string.theme_system
+            },
+        )
+        val crownSummary = if (!prefs.crownEnabled) {
+            context.getString(R.string.crown_summary_native)
+        } else {
+            val modeShort = context.getString(
+                when (prefs.crownMode) {
+                    CrownMode.STANDARD -> R.string.crown_mode_standard_short
+                    CrownMode.VERTICAL_WHEEL -> R.string.crown_mode_wheel_short
+                    CrownMode.ROTARY_ENCODER -> R.string.crown_mode_rotary_short
+                },
+            )
+            context.getString(R.string.crown_summary_custom, modeShort, prefs.crownDpPerUnit)
+        }
+        val langSummary = context.getString(
+            when (prefs.language) {
+                AppLanguage.SYSTEM -> R.string.lang_system
+                AppLanguage.ZH -> R.string.lang_zh
+                AppLanguage.EN -> R.string.lang_en
+            },
+        )
+        val tableSummary = context.getString(if (prefs.defaultGrid) R.string.default_view_grid else R.string.default_view_list)
+        val aboutSummary = context.getString(R.string.about_version_code, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE)
+
+        body.addView(settingsEntryRow(context, ui, R.string.section_appearance, themeSummary, onOpenAppearance), fullWidth())
+        body.addView(settingsEntryRow(context, ui, R.string.section_crown, crownSummary, onOpenCrown), fullWidth())
+        body.addView(settingsEntryRow(context, ui, R.string.section_language, langSummary, onOpenLanguage), fullWidth())
+        body.addView(settingsEntryRow(context, ui, R.string.section_table_prefs, tableSummary, onOpenTablePrefs), fullWidth())
+        body.addView(settingsEntryRow(context, ui, R.string.section_about, aboutSummary, onOpenAbout), fullWidth())
+        body.addView(
+            ui.button(context.getString(R.string.restore_defaults), MiniButtonStyle.DANGER) {
+                val style = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
+                val dlg = ui.confirm(
+                    context.getString(R.string.restore_defaults),
+                    context.getString(R.string.restore_defaults_msg),
+                    context.getString(R.string.reset),
+                    context.getString(R.string.cancel),
+                    destructive = true,
+                    style = style,
+                ) {
+                    prefs.resetDefaults()
+                    onResetDefaults()
+                }
+                onShowDialog(dlg)
+            },
+            fullWidth(),
+        )
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildAppearanceSettingsPage(
+        context: Context,
+        ui: MiniUi,
+        prefs: Prefs,
+        onBack: () -> Unit,
+        onThemeOrStyleChanged: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.section_appearance), leadingAction = backBtn, maxLines = 1)
+        val body = scaffold.body
         val isLight = !ui.tokens.isDark
         val c = ui.tokens.colors
-        val dialogStyle = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
 
-        body.addView(ui.sectionHeader(context.getString(R.string.section_appearance)), fullWidth())
-        val themes = listOf(ThemeMode.DARK, ThemeMode.LIGHT, ThemeMode.SYSTEM)
+        val themes = listOf(MiniThemeMode.DARK, MiniThemeMode.LIGHT, MiniThemeMode.SYSTEM)
         body.addView(
             ui.radioGroup(
                 listOf(context.getString(R.string.theme_dark), context.getString(R.string.theme_light), context.getString(R.string.theme_system)),
@@ -1080,7 +1255,7 @@ internal object ChemistryPages {
             fullWidth(),
         )
         body.addView(
-            ui.switchRow(context.getString(R.string.gradient_buttons), prefs.gradientPrimary && !isLight) {
+            ui.motionSwitchRow(context.getString(R.string.gradient_buttons), prefs.gradientPrimary && !isLight) {
                 prefs.gradientPrimary = it
                 onThemeOrStyleChanged()
             }.apply { isEnabled = !isLight },
@@ -1095,48 +1270,44 @@ internal object ChemistryPages {
             )
         }
         body.addView(
-            ui.switchRow(context.getString(R.string.fullscreen_dialogs), prefs.fullscreenDialogs) {
+            ui.motionSwitchRow(context.getString(R.string.fullscreen_dialogs), prefs.fullscreenDialogs) {
                 prefs.fullscreenDialogs = it
             },
             fullWidth(),
         )
         body.addView(
-            ui.switchRow(context.getString(R.string.motion_enabled), prefs.motionEnabled) {
+            ui.motionSwitchRow(context.getString(R.string.motion_enabled), prefs.motionEnabled) {
                 prefs.motionEnabled = it
             },
             fullWidth(),
         )
-
-        body.addView(ui.sectionHeader(context.getString(R.string.section_language)), fullWidth())
-        val langs = listOf(AppLanguage.SYSTEM, AppLanguage.ZH, AppLanguage.EN)
         body.addView(
-            ui.radioGroup(
-                listOf(context.getString(R.string.lang_system), context.getString(R.string.lang_zh), context.getString(R.string.lang_en)),
-                langs.indexOf(prefs.language).coerceAtLeast(0),
-            ) { idx ->
-                if (prefs.language != langs[idx]) {
-                    prefs.language = langs[idx]
-                    onLanguageChanged()
-                }
+            ui.motionSwitchRow(context.getString(R.string.home_swipe_preview), prefs.homeSwipePreview) {
+                prefs.homeSwipePreview = it
             },
             fullWidth(),
         )
+        return scaffold.page to scaffold.scroll
+    }
 
-        body.addView(ui.sectionHeader(context.getString(R.string.section_table_prefs)), fullWidth())
-        body.addView(
-            ui.radioGroup(
-                listOf(context.getString(R.string.default_view_grid), context.getString(R.string.default_view_list)),
-                if (prefs.defaultGrid) 0 else 1,
-            ) { idx ->
-                prefs.defaultGrid = (idx == 0)
-            },
-            fullWidth(),
-        )
+    fun buildCrownSettingsPage(
+        context: Context,
+        ui: MiniUi,
+        prefs: Prefs,
+        onBack: () -> Unit,
+        onCrownChanged: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.section_crown), leadingAction = backBtn, maxLines = 1)
+        val body = scaffold.body
 
-        body.addView(ui.sectionHeader(context.getString(R.string.section_crown)), fullWidth())
-        val crownModes = listOf(CrownMode.OPPO, CrownMode.STANDARD)
+        val crownModes = listOf(CrownMode.STANDARD, CrownMode.VERTICAL_WHEEL, CrownMode.ROTARY_ENCODER)
         val crownModeGroup = ui.radioGroup(
-            listOf(context.getString(R.string.crown_mode_oppo), context.getString(R.string.crown_mode_standard)),
+            listOf(
+                context.getString(R.string.crown_mode_standard),
+                context.getString(R.string.crown_mode_wheel),
+                context.getString(R.string.crown_mode_rotary),
+            ),
             crownModes.indexOf(prefs.crownMode).coerceAtLeast(0),
         ) { idx ->
             prefs.crownMode = crownModes[idx]
@@ -1153,7 +1324,7 @@ internal object ChemistryPages {
         }.apply { isEnabled = prefs.crownEnabled }
 
         body.addView(
-            ui.switchRow(context.getString(R.string.crown_enabled), prefs.crownEnabled) { enabled ->
+            ui.motionSwitchRow(context.getString(R.string.crown_enabled), prefs.crownEnabled) { enabled ->
                 prefs.crownEnabled = enabled
                 crownModeGroup.isEnabled = enabled
                 crownSpeedRow.isEnabled = enabled
@@ -1163,22 +1334,48 @@ internal object ChemistryPages {
         )
         body.addView(crownModeGroup, fullWidth())
         body.addView(crownSpeedRow, fullWidth())
+        return scaffold.page to scaffold.scroll
+    }
 
-        body.addView(ui.sectionHeader(context.getString(R.string.section_actions)), fullWidth())
-        body.addView(
-            ui.button(context.getString(R.string.restore_defaults), MiniButtonStyle.DANGER) {
-                val dlg = ui.confirm(
-                    context.getString(R.string.restore_defaults),
-                    context.getString(R.string.restore_defaults_msg),
-                    context.getString(R.string.reset),
-                    context.getString(R.string.cancel),
-                    destructive = true,
-                    style = dialogStyle,
-                ) {
-                    prefs.resetDefaults()
+    fun buildLanguageSettingsPage(
+        context: Context,
+        ui: MiniUi,
+        prefs: Prefs,
+        onBack: () -> Unit,
+        onLanguageChanged: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.section_language), leadingAction = backBtn, maxLines = 1)
+        val langs = listOf(AppLanguage.SYSTEM, AppLanguage.ZH, AppLanguage.EN)
+        scaffold.body.addView(
+            ui.radioGroup(
+                listOf(context.getString(R.string.lang_system), context.getString(R.string.lang_zh), context.getString(R.string.lang_en)),
+                langs.indexOf(prefs.language).coerceAtLeast(0),
+            ) { idx ->
+                if (prefs.language != langs[idx]) {
+                    prefs.language = langs[idx]
                     onLanguageChanged()
                 }
-                onShowDialog(dlg)
+            },
+            fullWidth(),
+        )
+        return scaffold.page to scaffold.scroll
+    }
+
+    fun buildTablePrefsPage(
+        context: Context,
+        ui: MiniUi,
+        prefs: Prefs,
+        onBack: () -> Unit,
+    ): Pair<View, ScrollView> {
+        val backBtn = ui.iconButton(context.getDrawable(R.drawable.ic_back)!!, context.getString(R.string.back), onBack)
+        val scaffold = ui.scrollPage(context.getString(R.string.section_table_prefs), leadingAction = backBtn, maxLines = 1)
+        scaffold.body.addView(
+            ui.radioGroup(
+                listOf(context.getString(R.string.default_view_grid), context.getString(R.string.default_view_list)),
+                if (prefs.defaultGrid) 0 else 1,
+            ) { idx ->
+                prefs.defaultGrid = (idx == 0)
             },
             fullWidth(),
         )
@@ -1197,28 +1394,36 @@ internal object ChemistryPages {
         val scaffold = ui.scrollPage(context.getString(R.string.about_title), leadingAction = backBtn, maxLines = 1)
         val body = scaffold.body
         val c = ui.tokens.colors
-        val dialogStyle = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
+        val isLight = !ui.tokens.isDark
 
-        var taps = 0
         body.addView(ui.card().apply {
             addView(ui.makeText(context.getString(R.string.app_name), 20, c.accent, bold = true), fullWidth())
-            addView(ui.makeText(context.getString(R.string.about_version, BuildConfig.VERSION_NAME), ui.tokens.dimensions.captionSp, c.muted).apply {
-                isClickable = true
-                minimumHeight = context.dp(32)
-                gravity = Gravity.CENTER_VERTICAL
-                setOnClickListener {
-                    taps++
-                    if (taps >= 5) {
-                        taps = 0
-                        showWoodenFishDialog(context, ui, prefs, dialogStyle, onShowDialog)
-                    }
-                }
-            }, fullWidth())
+            addView(ui.makeText(context.getString(R.string.about_version_code, BuildConfig.VERSION_NAME, BuildConfig.VERSION_CODE), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
+            addView(ui.makeText(context.getString(R.string.about_package, context.packageName), ui.tokens.dimensions.captionSp, c.muted), fullWidth())
             addView(ui.makeText(context.getString(R.string.about_desc), ui.tokens.dimensions.bodySp, c.onSurface).apply {
                 setLineSpacing(context.dp(2).toFloat(), 1f)
             }, fullWidth())
             addView(ui.makeText(context.getString(R.string.about_privacy), ui.tokens.dimensions.captionSp, c.accent), fullWidth())
         }, fullWidth())
+
+        body.addView(
+            ui.button(
+                context.getString(R.string.check_updates),
+                MiniButtonStyle.PRIMARY,
+                useGradient = prefs.gradientPrimary && !isLight,
+            ) {
+                val url = context.getString(R.string.updates_url)
+                val intent = Intent(Intent.ACTION_VIEW, Uri.parse(url)).addCategory(Intent.CATEGORY_BROWSABLE)
+                try {
+                    context.startActivity(intent)
+                } catch (_: ActivityNotFoundException) {
+                    showNoBrowserDialog(context, ui, prefs, url, onShowDialog)
+                } catch (_: SecurityException) {
+                    showNoBrowserDialog(context, ui, prefs, url, onShowDialog)
+                }
+            },
+            fullWidth(),
+        )
 
         body.addView(ui.sectionHeader(context.getString(R.string.about_credits_header)), fullWidth())
         body.addView(ui.card().apply {
@@ -1238,31 +1443,22 @@ internal object ChemistryPages {
         return scaffold.page to scaffold.scroll
     }
 
-    private fun showWoodenFishDialog(
+    private fun showNoBrowserDialog(
         context: Context,
         ui: MiniUi,
         prefs: Prefs,
-        style: MiniConfirmStyle,
+        url: String,
         onShowDialog: (Dialog) -> Unit,
     ) {
-        val meritText = ui.makeText(
-            context.getString(R.string.muyu_merit, prefs.muyuMerit),
-            18, ui.tokens.colors.accent, bold = true,
-        ).apply { gravity = Gravity.CENTER }
-        val content = ui.column(ui.tokens.dimensions.spaceSm).apply {
-            addView(meritText, fullWidth())
-            addView(ui.makeText(context.getString(R.string.muyu_hint), ui.tokens.dimensions.captionSp, ui.tokens.colors.muted).apply {
-                gravity = Gravity.CENTER
-            }, fullWidth())
-        }
+        val style = if (prefs.fullscreenDialogs) MiniConfirmStyle.FULLSCREEN else MiniConfirmStyle.CARD
         val dlg = ui.dialog(
-            title = context.getString(R.string.muyu_title),
-            content = content,
+            title = context.getString(R.string.check_updates),
+            message = context.getString(R.string.updates_no_handler, url),
             actions = listOf(
-                MiniAction(context.getString(R.string.muyu_tap), MiniButtonStyle.PRIMARY, dismissOnClick = false) {
-                    prefs.muyuMerit += 1
-                    meritText.text = context.getString(R.string.muyu_merit, prefs.muyuMerit)
-                    meritText.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                MiniAction(context.getString(R.string.copy_address), MiniButtonStyle.PRIMARY) {
+                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                    cm.setPrimaryClip(ClipData.newPlainText(context.getString(R.string.check_updates), url))
+                    Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
                 },
                 MiniAction(context.getString(R.string.close), MiniButtonStyle.SECONDARY) {},
             ),

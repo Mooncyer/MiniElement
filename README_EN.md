@@ -1,40 +1,68 @@
 # MiniElement
 
-MiniElement is a fully offline periodic table and chemistry companion built for Android smartwatches using [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI) native Kotlin views.
+[![CI](https://github.com/Mooncyer/MiniElement/actions/workflows/ci.yml/badge.svg)](https://github.com/Mooncyer/MiniElement/actions/workflows/ci.yml)
+[![License: AGPL-3.0-only](https://img.shields.io/badge/License-AGPL--3.0--only-blue.svg)](LICENSE)
+[![Latest release](https://img.shields.io/github/v/release/Mooncyer/MiniElement?display_name=tag)](https://github.com/Mooncyer/MiniElement/releases)
+
+MiniElement is a fully offline chemistry reference built for Android smartwatches using the [MiniUI 0.2.2-Beta](https://github.com/Mooncyer/MiniUI) native Kotlin View full-stack framework, also scaling smoothly to phones, tablets, and head units.
 
 [中文 README](README.md)
 
-## Features
+## Highlights
 
-- **100% Offline & Private**: Zero network or storage permissions, zero ads, tiny APK footprint, fast cold start.
-- **Interactive Periodic Table (118 Elements)**:
-  - Hardware-accelerated 2D canvas (18 × 7 IUPAC layout + La/Ac block) with `OverScroller` inertial fling, pinch/button zoom, double-tap fit, and category/radioactivity filters.
-  - Grouped list browsing (All, Category, Period, Group, Block, Phase at STP).
-  - Rich element details: static vector Bohr shell diagram, noble-gas & full electron configurations, oxidation states, physical/atomic constants, discovery year, bilingual summaries, and linked equations.
-- **Chemical Equations (349 Verified)**: Covers core mainland China PEP Junior High (9A/9B) and Senior High (Books 1/2, Selective 1/2/3) textbook reactions (180 inorganic, 32 principles/electrochemistry, 137 organic), verified for atom, charge, and polymer repeat-unit balance. Includes two-tier filtering (All / Junior / Inorganic / Principles / Organic + textbook volume or topic group) and textbook tags.
-- **Ion Inspection Tests (26 Ions)**: Reagents, observations, flame test colors, interference notes, and verified equations.
-- **Organic Functional Groups (20 Groups)**: Added alkanes and acid anhydrides alongside formula, structure, molar mass, polarity, solubility, typical reactions, lab identification tests, safety notes, and linked equations.
-- **Solubility Table**: Ion lookup mode plus a 2D pannable matrix with frozen row/column headers (room temperature ~20°C).
-- **Molar Mass Calculator**: Recursive-descent formula parser supporting `()`, `[]`, hydrates (`·`/`.`), and Unicode subscripts (`₀`–`₉`) with mass-percentage breakdown.
-- **Reference Sheet**: Metal reactivity series, flame tests, pH indicators, and fundamental constants.
-- **Watch-First & Multi-Screen**: Designed for `200dp` minimum width (including round watch safe insets) and scales smoothly to 2–4 columns on phones, tablets, and head units.
-- **OPPO Watch Crown Support**: Integrates MiniUI `CrownDispatcher` defaulting to `OPPO` mode (`REL_WHEEL` multi-axis handling bypassing incompatible WearVision RSB paths), with `Y / X / Zoom` axis toggle on the grid, plus optional `STANDARD` rotary mode and `dp/unit` sensitivity slider.
-- **Dark & Light Themes + Bilingual UI**: OLED-first dark mode and complete light mode (plus Follow System); category and solubility badges verified for WCAG AA (≥ 4.5:1) contrast. Complete English & Simplified Chinese localization with in-app switcher.
-- **Performance & Targets**: `minSdk 23` (Android 6.0), `targetSdk 30` (Android 11), compatible with `armeabi-v7a` and `arm64-v8a` (pure Kotlin/Framework APK, zero native `.so` bloat). Zero idle redraws and elapsed-time animations supporting both 60Hz and 120Hz displays.
-- **0.0.2-Beta Motion Upgrade**: Upgraded to `MiniUI 0.2.0-Beta` (`standardEasing` for pop/fullscreen-dialog exit and `push`/`pop` child cleanup + Z-order hardening), added `FADE_PREV` so previous-element navigation slides in from the left, and switched solubility/filter/group transitions to `MiniTransitions.swapContent`.
-- **0.0.3 PEP Curriculum & Cross-Links**: Expanded to **349** verified PEP equations and **20** organic functional groups with two-tier domain/textbook/topic filtering, enriched search (textbook, reaction type, observations, functional group names), and bidirectional Equation ⇄ Functional Group / Element cross-links.
-- **0.0.4 Watch UI/UX Audit & Polish**: Audited on a real `OWW211` (`189dp × 248dp`, Android 11) watch against smartwatch guidelines — raised two-column breakpoints to `>= 260dp` (and side-by-side detail KV cards to `>= 320dp`), localized the Chinese app name to **「周期表」** (English remains `MiniElement`), simplified the narrow-watch home header and periodic table grid (`[<] Table [⋮]` with a single-tap menu and non-clipping `34dp` bottom bar), converted filter/group pickers to single-tap lists with checkmarks, added calculator quick-insert symbols and a header copy button, replaced solubility matrix `Toast` with an inline live status bar, added left-edge swipe-back (isolated from canvases/sliders/scrollers), added boundary-aware crown dispatch guards, enforced `values-night` + `forceDarkAllowed="false"` + `ContextThemeWrapper`, and verified WCAG AA contrast across all semantic badges.
+- **Interactive Periodic Table (118 Elements)**: Hardware-accelerated 2D canvas (18×7 + La/Ac) with inertia scrolling, pinch-zoom, double-tap fit, filtering, multi-mode grouped list, vector `BohrAtomView`, and linked equation lookups.
+- **Verified Equations (349)**: Covers Chinese PEP junior & senior high textbooks (180 inorganic, 32 principle/electrochemistry, 137 organic) checked for atom and charge balance, with two-level filters and bidirectional element/functional-group links.
+- **Organic Functional Groups (20) & Ion Tests (26)**: Properties, reagents, observations, interference notes, zoomable frozen-header 2D solubility matrix (crown, double-tap-slide, pinch zoom, and double-tap reset), recursive-descent molar mass calculator, and reference sheet.
+- **Watch Full-Stack & Predictive Back to Home**: Adopts `MiniSwipeBackLayout` (protecting `PeriodicTableView` and `SolubilityMatrixView`), `MiniBackDispatcher`, `MiniHomeExit` (`removeTask = true`), `MiniDialogSwipe`, translucent window theme, and new XML adaptive launcher icons.
+- **Crown Dispatch & Progressive Settings**: Drops removed `CrownMode.OPPO`, adopts `MiniUI 0.2.2-Beta` `CrownDispatcher` (`STANDARD` / `VERTICAL_WHEEL` / `ROTARY_ENCODER`) with boundary pass-through, fixes periodic table and solubility matrix crown zoom direction (clockwise = zoom in, counter-clockwise = zoom out, anchored at screen center) alongside double-tap-slide, pinch, and double-tap smooth reset, and restructures Settings into progressive subpages (`Appearance`, `Crown & controls`, `Language`, `Periodic Table`, `About & updates`, `Restore defaults`) with a zero-network `ACTION_VIEW` update check.
+- **Lifecycle & Cleanup**: Shuts down `loaderExecutor` after loading completes, stops canvas animations in `onStop()`, and clears cached datasets in `onTrimMemory()`. Removed the bundled legacy reference APK and wooden-fish easter egg.
 
-## Build
+## Download & Install
 
-Requires JDK 17+ and Android SDK Platform 36 (Build Tools 36.0.0). The verified `MiniUI 0.2.0-Beta` Maven artifacts are bundled in `third_party/miniui-0.2.0-Beta/`.
+Download `MiniElement-0.1.0-Beta.apk` and `SHA256SUMS.txt` from [GitHub Releases](https://github.com/Mooncyer/MiniElement/releases/latest):
+
+```bash
+sha256sum -c SHA256SUMS.txt
+adb install -r MiniElement-0.1.0-Beta.apk
+```
+
+> **Breaking upgrade note**: Starting with `0.1.0-Beta`, `applicationId` changed from `com.mooncyer.minielement` to **`mini.element`** (keeping `namespace` and Kotlin packages unchanged). **Overwrite upgrades from `0.0.1-Beta`–`0.0.4` are not supported; uninstall the old app before installing this version.**
+
+## Permissions & Privacy
+
+- **Zero permissions**: Requests no `INTERNET`, storage, or sensitive permissions; fully offline with zero ads or telemetry.
+- "Check for updates" launches the Releases URL in the system browser (with a copy-URL fallback dialog when no browser is available).
+
+## Stack & Requirements
+
+| Item | Value |
+| --- | --- |
+| Application ID | `mini.element` (`namespace` remains `com.mooncyer.minielement`) |
+| Version | `0.1.0-Beta` (`versionCode=6`) |
+| UI Framework | [MiniUI 0.2.2-Beta](https://github.com/Mooncyer/MiniUI) (vendored Maven + SHA-256 verified) |
+| Min / Target / Compile SDK | API 23 / API 30 / API 36 |
+| ABIs | `armeabi-v7a`, `arm64-v8a` |
+| Toolchain | Kotlin `2.5.0`, AGP `9.5.3`, Gradle `9.9.4`, JDK 17+ |
+
+## Build From Source
+
+`third_party/miniui-0.2.2-Beta/` bundles `MiniUI 0.2.2-Beta` and Gradle verifies `.sha256` sidecars automatically during configuration:
 
 ```bash
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleRelease
 ```
 
-On pushes to `*-Beta` / `release/**` branches or manual `workflow_dispatch`, GitHub Actions signs the release APK with PKCS#12 secrets via `-PrequireReleaseSigning=true`, runs `apksigner verify`, and uploads the APK + `SHA256SUMS.txt` as a review artifact.
+Use `gradlew.bat` on Windows PowerShell. CI enforces PKCS#12 signing (`-PrequireReleaseSigning=true`) on `*-Beta` / `release/**` pushes and manual runs.
+
+## Repository Layout
+
+| Path | Purpose |
+| --- | --- |
+| [`app/src/main/assets/data/`](app/src/main/assets/data/) | Offline JSON datasets (118 elements, 349 equations, 26 ions, 20 organic groups, reference data) |
+| [`app/src/main/kotlin/`](app/src/main/kotlin/) | Native Kotlin View pages, custom 2D canvases, and parsers |
+| [`app/src/test/`](app/src/test/) | 11 JVM unit tests (stoichiometry/data integrity, molar mass parser, WCAG AA contrast, crown zoom math) |
+| [`third_party/miniui-0.2.2-Beta/`](third_party/miniui-0.2.2-Beta/) | Pinned MiniUI 0.2.2-Beta Maven repository and checksums |
 
 ## License
 
-Licensed under [GNU AGPL-3.0-only](LICENSE). Built with [MiniUI 0.2.0-Beta](https://github.com/Mooncyer/MiniUI) (`AGPL-3.0-only`).
+Licensed under [GNU Affero General Public License v3.0](LICENSE) (`AGPL-3.0-only`). Built on [MiniUI 0.2.2-Beta](https://github.com/Mooncyer/MiniUI) (`AGPL-3.0-only`).
