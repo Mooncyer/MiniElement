@@ -10,7 +10,11 @@ enum class AppLanguage(val key: String, val tag: String?) {
     EN("en", "en");
 
     companion object {
-        fun fromKey(key: String?): AppLanguage = entries.firstOrNull { it.key == key } ?: SYSTEM
+        fun fromKey(key: String?): AppLanguage = when (key) {
+            "zh" -> ZH
+            "en" -> EN
+            else -> SYSTEM
+        }
     }
 }
 

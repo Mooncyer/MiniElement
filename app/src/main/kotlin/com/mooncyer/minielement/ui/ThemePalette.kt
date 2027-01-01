@@ -1,11 +1,11 @@
 package com.mooncyer.minielement.ui
 
-import com.mooncyer.minielement.R
+import com.mooncyer.minielement.S
 import com.mooncyer.minielement.data.ElementCategory
 import com.mooncyer.minielement.data.MatterState
 import mini.ui.MiniTokens
 
-data class CategoryStyle(val fill: Int, val text: Int, val badge: Int)
+class CategoryStyle(val fill: Int, val text: Int, val badge: Int)
 
 /**
  * Semantic chemistry palette paired strictly with MiniUI's Dark/Light tokens.
@@ -84,42 +84,36 @@ object ThemePalette {
     }
 
     fun categoryNameRes(cat: ElementCategory): Int = when (cat) {
-        ElementCategory.ALKALI_METAL -> R.string.cat_alkali_metal
-        ElementCategory.ALKALINE_EARTH -> R.string.cat_alkaline_earth
-        ElementCategory.TRANSITION_METAL -> R.string.cat_transition_metal
-        ElementCategory.POST_TRANSITION -> R.string.cat_post_transition
-        ElementCategory.METALLOID -> R.string.cat_metalloid
-        ElementCategory.NONMETAL -> R.string.cat_nonmetal
-        ElementCategory.NOBLE_GAS -> R.string.cat_noble_gas
-        ElementCategory.LANTHANIDE -> R.string.cat_lanthanide
-        ElementCategory.ACTINIDE -> R.string.cat_actinide
+        ElementCategory.ALKALI_METAL -> S.CAT_ALKALI_METAL
+        ElementCategory.ALKALINE_EARTH -> S.CAT_ALKALINE_EARTH
+        ElementCategory.TRANSITION_METAL -> S.CAT_TRANSITION_METAL
+        ElementCategory.POST_TRANSITION -> S.CAT_POST_TRANSITION
+        ElementCategory.METALLOID -> S.CAT_METALLOID
+        ElementCategory.NONMETAL -> S.CAT_NONMETAL
+        ElementCategory.NOBLE_GAS -> S.CAT_NOBLE_GAS
+        ElementCategory.LANTHANIDE -> S.CAT_LANTHANIDE
+        ElementCategory.ACTINIDE -> S.CAT_ACTINIDE
     }
 
     fun stateNameRes(state: MatterState): Int = when (state) {
-        MatterState.GAS -> R.string.state_gas
-        MatterState.LIQUID -> R.string.state_liquid
-        MatterState.SOLID -> R.string.state_solid
-        MatterState.PREDICTED_SOLID -> R.string.state_predicted_solid
+        MatterState.GAS -> S.STATE_GAS
+        MatterState.LIQUID -> S.STATE_LIQUID
+        MatterState.SOLID -> S.STATE_SOLID
+        MatterState.PREDICTED_SOLID -> S.STATE_PREDICTED_SOLID
     }
 
-    fun stateShortRes(state: MatterState): Int = when (state) {
-        MatterState.GAS -> R.string.state_short_gas
-        MatterState.LIQUID -> R.string.state_short_liquid
-        MatterState.SOLID, MatterState.PREDICTED_SOLID -> R.string.state_short_solid
-    }
-
-    fun magnetismNameRes(key: String): Int = when (key) {
-        "diamagnetic" -> R.string.mag_diamagnetic
-        "paramagnetic" -> R.string.mag_paramagnetic
-        "ferromagnetic" -> R.string.mag_ferromagnetic
-        "antiferromagnetic" -> R.string.mag_antiferromagnetic
-        else -> if (key.startsWith("ferromagnetic")) R.string.mag_ferromagnetic else R.string.mag_unknown
+    fun magnetismNameRes(key: String): Int = when {
+        key == "diamagnetic" -> S.MAG_DIAMAGNETIC
+        key == "paramagnetic" -> S.MAG_PARAMAGNETIC
+        key.startsWith("ferromagnetic") -> S.MAG_FERROMAGNETIC
+        key == "antiferromagnetic" -> S.MAG_ANTIFERROMAGNETIC
+        else -> S.MAG_UNKNOWN
     }
 
     fun conductivityNameRes(key: String): Int = when {
-        key.startsWith("semiconductor") -> R.string.cond_semiconductor
-        key == "conductor" -> R.string.cond_conductor
-        key == "insulator" -> R.string.cond_insulator
-        else -> R.string.cond_unknown
+        key.startsWith("semiconductor") -> S.COND_SEMICONDUCTOR
+        key == "conductor" -> S.COND_CONDUCTOR
+        key == "insulator" -> S.COND_INSULATOR
+        else -> S.COND_UNKNOWN
     }
 }

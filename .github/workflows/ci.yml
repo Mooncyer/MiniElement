@@ -89,7 +89,9 @@ jobs:
           SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APK="app/build/outputs/apk/release/app-release.apk"
           mkdir -p build/release-review
-          OUT_APK="build/release-review/MiniElement-${{ github.ref_name }}.apk"
+          TAG_VER="${{ github.ref_name }}"
+          TAG_VER="${TAG_VER#v}"
+          OUT_APK="build/release-review/MiniElement-v${TAG_VER}.apk"
           cp "$APK" "$OUT_APK"
           "$SDK/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$OUT_APK"
           "$SDK/build-tools/36.0.0/aapt2" dump badging "$OUT_APK" | head -n 6

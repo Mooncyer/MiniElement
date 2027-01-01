@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Git tag to release (e.g. 0.0.3)"
+        description: "Git tag to release (e.g. 0.1.0-Beta)"
         required: true
         type: string
       title:
-        description: "Release title (e.g. MiniElement v0.0.3)"
+        description: "Release title (e.g. MiniElement v0.1.0-Beta)"
         required: true
         type: string
       prerelease:
@@ -91,7 +91,9 @@ jobs:
           SDK="${ANDROID_SDK_ROOT:-$ANDROID_HOME}"
           APK="app/build/outputs/apk/release/app-release.apk"
           mkdir -p build/release-dist
-          OUT_APK="build/release-dist/MiniElement-${TAG}.apk"
+          # Single universal APK (如无必要，不再提供 ABI 分包；APK 文件命名应形如 MiniPic-v0.2.0.apk（无分包）或 MiniPic-v0.2.0-armeabi-v7a.apk（如有分包）).
+          TAG_VER="${TAG#v}"
+          OUT_APK="build/release-dist/MiniElement-v${TAG_VER}.apk"
           cp "$APK" "$OUT_APK"
           "$SDK/build-tools/36.0.0/apksigner" verify --verbose --print-certs "$OUT_APK"
           "$SDK/build-tools/36.0.0/aapt2" dump badging "$OUT_APK" | head -n 6
@@ -106,9 +108,10 @@ jobs:
           PRERELEASE: ${{ inputs.prerelease }}
         run: |
           set -euo pipefail
+          TAG_VER="${TAG#v}"
           ARGS=(
             "$TAG"
-            "build/release-dist/MiniElement-${TAG}.apk"
+            "build/release-dist/MiniElement-v${TAG_VER}.apk"
             "build/release-dist/SHA256SUMS.txt"
             --title "$TITLE"
             --verify-tag

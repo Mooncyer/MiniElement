@@ -21,6 +21,55 @@ def appVersion = property('minielement.version').toString()
 def appVersionCode = property('minielement.versionCode').toString().toInteger()
 def miniUiVersion = property('miniui.version').toString()
 
+def generatedAssetsDir = layout.buildDirectory.dir('generated/s-assets')
+def generatedKotlinDir = layout.buildDirectory.dir('generated/s-kotlin')
+
+def packAssets = tasks.register('packAssets') {
+    def stringsDir = file('src/strings')
+    def dataDir = file('src/data')
+    def scriptFile = rootProject.file('tools/pack_assets.py')
+    inputs.dir(stringsDir)
+    inputs.dir(dataDir)
+    inputs.file(scriptFile)
+    outputs.dir(generatedAssetsDir)
+    outputs.dir(generatedKotlinDir)
+    doLast {
+        def assetsOut = generatedAssetsDir.get().asFile
+        def kotlinOut = generatedKotlinDir.get().asFile
+        def candidates = System.getProperty('os.name').toLowerCase(Locale.ROOT).contains('win')
+            ? ['python', 'python3']
+            : ['python3', 'python']
+        def pythonExe = candidates.find { exe ->
+            try {
+                def proc = new ProcessBuilder(exe, '--version').redirectErrorStream(true).start()
+                proc.waitFor() == 0
+            } catch (Exception ignored) {
+                false
+            }
+        }
+        if (pythonExe == null) {
+            throw new GradleException('Python 3 is required to run tools/pack_assets.py')
+        }
+        def cmd = [
+            pythonExe,
+            scriptFile.absolutePath,
+            '--strings-dir', stringsDir.absolutePath,
+            '--data-dir', dataDir.absolutePath,
+            '--assets-out', assetsOut.absolutePath,
+            '--kotlin-out', kotlinOut.absolutePath,
+        ]
+        def proc = new ProcessBuilder(cmd).inheritIO().start()
+        def exitCode = proc.waitFor()
+        if (exitCode != 0) {
+            throw new GradleException("pack_assets.py failed with exit code ${exitCode}")
+        }
+    }
+}
+
+tasks.named('preBuild').configure {
+    dependsOn(packAssets)
+}
+
 android {
     namespace 'com.mooncyer.minielement'
     compileSdk 36
@@ -33,6 +82,13 @@ android {
         versionName appVersion
         ndk {
             abiFilters 'armeabi-v7a', 'arm64-v8a'
+        }
+    }
+
+    sourceSets {
+        main {
+            assets.srcDir(generatedAssetsDir.get().asFile)
+            kotlin.srcDir(generatedKotlinDir.get().asFile)
         }
     }
 
@@ -52,6 +108,7 @@ android {
         release {
             minifyEnabled true
             shrinkResources true
+            vcsInfo { include = false }
             signingConfig hasReleaseSigning ? signingConfigs.release : signingConfigs.debug
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
@@ -59,6 +116,10 @@ android {
             applicationIdSuffix '.debug'
             versionNameSuffix '-debug'
         }
+    }
+
+    androidResources {
+        noCompress += ['c.bin']
     }
 
     buildFeatures {
@@ -78,7 +139,14 @@ android {
 
     packaging {
         resources {
-            excludes += ['META-INF/*.kotlin_module', 'DebugProbesKt.bin']
+            excludes += [
+                'kotlin/**',
+                'DebugProbesKt.bin',
+                'META-INF/*.kotlin_module',
+                'META-INF/*.version',
+                'META-INF/version-control-info.textproto',
+                'META-INF/com/**',
+            ]
         }
     }
 }
@@ -86,6 +154,11 @@ android {
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_1_8
+        freeCompilerArgs.addAll(
+            '-Xno-call-assertions',
+            '-Xno-param-assertions',
+            '-Xno-receiver-assertions',
+        )
     }
 }
 

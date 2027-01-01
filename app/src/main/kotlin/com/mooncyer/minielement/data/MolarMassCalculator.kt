@@ -1,13 +1,13 @@
 package com.mooncyer.minielement.data
 
-data class MolarComponent(
+class MolarComponent(
     val symbol: String,
     val count: Int,
     val mass: Double,
     val percentage: Double,
 )
 
-data class MolarMassResult(
+class MolarMassResult(
     val totalMass: Double,
     val components: List<MolarComponent>,
 )

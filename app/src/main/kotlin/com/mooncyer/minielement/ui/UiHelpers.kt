@@ -1,5 +1,6 @@
 package com.mooncyer.minielement.ui
 
+import android.app.Dialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
@@ -8,6 +9,7 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Build
 import android.text.TextUtils
 import android.util.TypedValue
 import android.view.Gravity
@@ -16,13 +18,18 @@ import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
 import android.widget.HorizontalScrollView
+import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
 import com.mooncyer.minielement.R
+import com.mooncyer.minielement.S
+import com.mooncyer.minielement.s
+import mini.ui.MiniAction
+import mini.ui.MiniButtonStyle
+import mini.ui.MiniConfirmStyle
 import mini.ui.MiniLayout
-import mini.ui.MiniTokens
 import mini.ui.MiniUi
 import kotlin.math.roundToInt
 
@@ -132,6 +139,17 @@ internal fun MiniUi.pill(
     }
 }
 
+internal fun MiniUi.accentChip(label: CharSequence, active: Boolean, onClick: () -> Unit): TextView {
+    val c = tokens.colors
+    return pill(
+        label,
+        if (active) c.accent else c.surface,
+        if (active) c.onAccent else c.onSurface,
+        selected = active,
+        onClick = onClick,
+    )
+}
+
 internal fun MiniUi.chipStrip(chips: List<View>): HorizontalScrollView =
     HorizontalScrollView(context).apply {
         isHorizontalScrollBarEnabled = false
@@ -142,8 +160,8 @@ internal fun MiniUi.chipStrip(chips: List<View>): HorizontalScrollView =
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPaddingRelative(0, 0, context.dp(8), 0)
-            chips.forEachIndexed { idx, v ->
-                addView(v, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+            for (idx in chips.indices) {
+                addView(chips[idx], LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
                     if (idx > 0) marginStart = context.dp(tokens.dimensions.spaceXs)
                 })
             }
@@ -195,6 +213,141 @@ internal fun MiniUi.selectionRow(
     }
 }
 
+internal fun MiniUi.showSingleChoiceDialog(
+    title: String,
+    options: List<Pair<String, String>>,
+    selectedKey: String,
+    style: MiniConfirmStyle,
+    onShowDialog: (Dialog) -> Unit,
+    onSelect: (String) -> Unit,
+) {
+    val ref = arrayOfNulls<Dialog>(1)
+    val col = column(tokens.dimensions.spaceXs)
+    for ((key, lbl) in options) {
+        col.addView(selectionRow(lbl, key == selectedKey) {
+            ref[0]?.dismiss()
+            if (key != selectedKey) onSelect(key)
+        }, fullWidth())
+    }
+    val dlg = dialog(
+        title = title,
+        content = col,
+        actions = listOf(MiniAction(context.s(S.CLOSE), MiniButtonStyle.SECONDARY) {}),
+        style = style,
+        canceledOnTouchOutside = true,
+    )
+    ref[0] = dlg
+    onShowDialog(dlg)
+}
+
+internal fun crownAxisText(context: Context, axis: CrownAxis, short: Boolean): String = if (short) {
+    when (axis) {
+        CrownAxis.Y -> "↕ ${context.s(S.CROWN_AXIS_Y_SHORT)}"
+        CrownAxis.X -> "↔ ${context.s(S.CROWN_AXIS_X_SHORT)}"
+        CrownAxis.ZOOM -> "± ${context.s(S.CROWN_AXIS_ZOOM_SHORT)}"
+    }
+} else {
+    context.s(
+        when (axis) {
+            CrownAxis.Y -> S.CROWN_AXIS_Y
+            CrownAxis.X -> S.CROWN_AXIS_X
+            CrownAxis.ZOOM -> S.CROWN_AXIS_ZOOM
+        },
+    )
+}
+
+internal fun buildCanvasControlsBar(
+    context: Context,
+    ui: MiniUi,
+    narrow: Boolean,
+    initialAxis: CrownAxis,
+    onZoomOut: () -> Unit,
+    onZoomIn: () -> Unit,
+    onFit: () -> Unit,
+    onAxisChanged: (CrownAxis) -> Unit,
+): Pair<View, (CrownAxis) -> Unit> {
+    var axis = initialAxis
+    val c = ui.tokens.colors
+    lateinit var axisPill: TextView
+    fun applyAxis(next: CrownAxis) {
+        axis = next
+        axisPill.text = crownAxisText(context, next, narrow)
+        axisPill.contentDescription = crownAxisText(context, next, false)
+        onAxisChanged(next)
+    }
+    axisPill = ui.pill(
+        label = crownAxisText(context, axis, narrow),
+        fillColor = c.surface,
+        textColor = c.accent,
+        description = crownAxisText(context, axis, false),
+        minHeightDp = if (narrow) 34 else 36,
+        horizontalPadDp = if (narrow) 10 else 12,
+    ) {
+        applyAxis(
+            when (axis) {
+                CrownAxis.Y -> CrownAxis.X
+                CrownAxis.X -> CrownAxis.ZOOM
+                CrownAxis.ZOOM -> CrownAxis.Y
+            },
+        )
+    }
+    val btnSizeDp = if (narrow) 34 else 36
+    val gapDp = if (narrow) 4 else 6
+    val controls = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        setPaddingRelative(context.dp(4), context.dp(3), context.dp(4), context.dp(3))
+        fun addCtrl(view: View, addGap: Boolean, fixedSizeDp: Int = 0, weight: Float = 0f) {
+            val lp = when {
+                fixedSizeDp > 0 -> LinearLayout.LayoutParams(context.dp(fixedSizeDp), context.dp(fixedSizeDp))
+                weight > 0f -> LinearLayout.LayoutParams(0, WRAP_CONTENT, weight)
+                else -> LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT)
+            }
+            if (addGap) lp.marginStart = context.dp(gapDp)
+            addView(view, lp)
+        }
+        addCtrl(compactIconBtn(context, ui, R.drawable.ic_zoom_out, S.ZOOM_OUT, btnSizeDp, onZoomOut), false, btnSizeDp)
+        addCtrl(compactIconBtn(context, ui, R.drawable.ic_zoom_in, S.ZOOM_IN, btnSizeDp, onZoomIn), true, btnSizeDp)
+        addCtrl(compactIconBtn(context, ui, R.drawable.ic_fit, S.ZOOM_FIT, btnSizeDp, onFit), true, btnSizeDp)
+        addCtrl(axisPill, true, weight = if (narrow) 1f else 0f)
+    }
+    return controls to ::applyAxis
+}
+
+internal fun compactIconBtn(
+    context: Context,
+    ui: MiniUi,
+    drawableRes: Int,
+    descId: Int,
+    sizeDp: Int,
+    onClick: () -> Unit,
+): ImageButton {
+    val c = ui.tokens.colors
+    val sizePx = context.dp(sizeDp)
+    val pad = ((sizePx - context.dp(20)) / 2).coerceAtLeast(0)
+    val radius = sizePx / 2f
+    val base = GradientDrawable().apply { cornerRadius = radius; setColor(c.surface) }
+    val mask = GradientDrawable().apply { cornerRadius = radius; setColor(Color.WHITE) }
+    val desc = context.s(descId)
+    return ImageButton(context).apply {
+        minimumWidth = 0
+        minimumHeight = 0
+        layoutParams = LinearLayout.LayoutParams(sizePx, sizePx)
+        setPadding(pad, pad, pad, pad)
+        scaleType = ImageView.ScaleType.FIT_CENTER
+        contentDescription = desc
+        if (Build.VERSION.SDK_INT >= 26) tooltipText = desc
+        setImageResource(drawableRes)
+        imageTintList = ColorStateList.valueOf(c.onSurface)
+        backgroundTintList = null
+        background = RippleDrawable(ColorStateList.valueOf(c.neutralRipple), base, mask).mutate()
+        stateListAnimator = null
+        elevation = 0f
+        isFocusable = true
+        setOnClickListener { onClick() }
+    }
+}
+
 private fun compositeAlpha(overlay: Int, base: Int, alpha: Float): Int {
     val inv = 1f - alpha
     val r = (Color.red(base) * inv + Color.red(overlay) * alpha).roundToInt().coerceIn(0, 255)
@@ -210,8 +363,7 @@ internal fun MiniUi.kvRow(
     valueColor: Int = tokens.colors.onSurface,
     autoStackThreshold: Int = 20,
 ): View {
-    val combinedLen = visualUnits(key) + visualUnits(value)
-    if (combinedLen > autoStackThreshold || value.contains('\n')) {
+    if (visualUnits(key) + visualUnits(value) > autoStackThreshold || value.contains('\n')) {
         return kvStacked(key, value, valueColor)
     }
     return LinearLayout(context).apply {
@@ -233,16 +385,14 @@ internal fun MiniUi.kvRow(
 
 private fun visualUnits(text: CharSequence): Int {
     var total = 0
-    for (i in 0 until text.length) {
-        total += if (text[i].code > 0x7F) 2 else 1
-    }
+    for (i in 0 until text.length) total += if (text[i].code > 0x7F) 2 else 1
     return total
 }
 
 internal fun MiniUi.kvStacked(key: CharSequence, value: CharSequence, valueColor: Int = tokens.colors.onSurface): View =
     column(2).apply {
         addView(makeText(key, tokens.dimensions.captionSp, tokens.colors.muted), fullWidth())
-        addView(makeText(value, tokens.dimensions.bodySp, valueColor, bold = false).apply {
+        addView(makeText(value, tokens.dimensions.bodySp, valueColor).apply {
             setLineSpacing(context.dp(2).toFloat(), 1f)
         }, fullWidth())
     }
@@ -268,17 +418,20 @@ internal fun MiniUi.badgeBox(
     importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
 }
 
-internal fun MiniUi.addResponsiveGrid(
+internal fun MiniUi.addGridOrList(
     parent: LinearLayout,
     items: List<View>,
     columns: Int,
     gapDp: Int = tokens.dimensions.mediaGap,
 ) {
-    val safeCols = columns.coerceAtLeast(1)
+    if (columns <= 1) {
+        items.forEach { parent.addView(it, fullWidth()) }
+        return
+    }
     val gap = context.dp(gapDp)
-    for (start in items.indices step safeCols) {
+    for (start in items.indices step columns) {
         val row = LinearLayout(context).apply { orientation = LinearLayout.HORIZONTAL }
-        for (c in 0 until safeCols) {
+        for (c in 0 until columns) {
             val view = items.getOrNull(start + c) ?: View(context)
             row.addView(view, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f).apply {
                 if (c > 0) marginStart = gap
@@ -291,7 +444,5 @@ internal fun MiniUi.addResponsiveGrid(
 internal fun copyToClipboard(context: Context, label: String, text: String) {
     val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
     cm.setPrimaryClip(ClipData.newPlainText(label, text))
-    Toast.makeText(context, R.string.copied, Toast.LENGTH_SHORT).show()
+    Toast.makeText(context, context.s(S.COPIED), Toast.LENGTH_SHORT).show()
 }
-
-internal fun accentBg(tokens: MiniTokens): Int = tokens.colors.accent

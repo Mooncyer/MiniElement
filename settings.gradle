@@ -12,7 +12,7 @@ dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
         exclusiveContent {
-            forRepository { maven { url = uri('third_party/miniui-0.2.2-Beta/maven') } }
+            forRepository { maven { url = uri('third_party/miniui-0.2.3-Beta/maven') } }
             filter { includeGroup('mini.ui') }
         }
         google()

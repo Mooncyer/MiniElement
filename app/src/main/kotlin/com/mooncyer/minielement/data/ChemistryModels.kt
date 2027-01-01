@@ -12,8 +12,10 @@ enum class ElementCategory(val key: String) {
     ACTINIDE("actinide");
 
     companion object {
-        fun fromKey(key: String): ElementCategory =
-            entries.firstOrNull { it.key == key } ?: TRANSITION_METAL
+        fun fromKey(key: String): ElementCategory {
+            for (e in entries) if (e.key == key) return e
+            return TRANSITION_METAL
+        }
     }
 }
 
@@ -24,12 +26,14 @@ enum class MatterState(val key: String) {
     PREDICTED_SOLID("predicted_solid");
 
     companion object {
-        fun fromKey(key: String): MatterState =
-            entries.firstOrNull { it.key == key } ?: SOLID
+        fun fromKey(key: String): MatterState {
+            for (e in entries) if (e.key == key) return e
+            return SOLID
+        }
     }
 }
 
-data class ElementItem(
+class ElementItem(
     val z: Int,
     val symbol: String,
     val zh: String,
@@ -72,7 +76,7 @@ data class ElementItem(
     fun localizedSummary(isZh: Boolean): String = if (isZh) summaryZh else summaryEn
 }
 
-data class EquationItem(
+class EquationItem(
     val id: String,
     val domain: String,
     val stage: String,
@@ -102,7 +106,7 @@ data class EquationItem(
     fun localizedType(isZh: Boolean): String = if (isZh) typeZh else typeEn
 }
 
-data class IonMethod(
+class IonMethod(
     val titleZh: String,
     val titleEn: String,
     val reagentZh: String,
@@ -119,7 +123,7 @@ data class IonMethod(
     fun localizedNote(isZh: Boolean): String = if (isZh) noteZh else noteEn
 }
 
-data class IonTestItem(
+class IonTestItem(
     val id: String,
     val ion: String,
     val nameZh: String,
@@ -133,7 +137,7 @@ data class IonTestItem(
     fun localizedFlame(isZh: Boolean): String = if (isZh) flameZh else flameEn
 }
 
-data class OrganicGroupItem(
+class OrganicGroupItem(
     val id: String,
     val nameZh: String,
     val nameEn: String,
@@ -163,17 +167,17 @@ data class OrganicGroupItem(
     fun localizedHazards(isZh: Boolean): String = if (isZh) hazardsZh else hazardsEn
 }
 
-data class IonLabel(val id: String, val label: String, val nameZh: String, val nameEn: String) {
+class IonLabel(val id: String, val label: String, val nameZh: String, val nameEn: String) {
     fun localizedName(isZh: Boolean): String = if (isZh) nameZh else nameEn
 }
 
-data class SolubilityData(
+class SolubilityData(
     val cations: List<IonLabel>,
     val anions: List<IonLabel>,
     val matrix: Map<String, List<String>>,
 )
 
-data class ReactivityItem(
+class ReactivityItem(
     val symbol: String,
     val zh: String,
     val en: String,
@@ -185,7 +189,7 @@ data class ReactivityItem(
     fun localizedNote(isZh: Boolean): String = if (isZh) noteZh else noteEn
 }
 
-data class IndicatorItem(
+class IndicatorItem(
     val nameZh: String,
     val nameEn: String,
     val range: String,
@@ -204,7 +208,7 @@ data class IndicatorItem(
     fun localizedBase(isZh: Boolean): String = if (isZh) baseZh else baseEn
 }
 
-data class FlameTestItem(
+class FlameTestItem(
     val symbol: String,
     val ion: String,
     val zh: String,
@@ -217,7 +221,7 @@ data class FlameTestItem(
     fun localizedColor(isZh: Boolean): String = if (isZh) colorZh else colorEn
 }
 
-data class ConstantItem(
+class ConstantItem(
     val symbol: String,
     val nameZh: String,
     val nameEn: String,
@@ -226,7 +230,7 @@ data class ConstantItem(
     fun localizedName(isZh: Boolean): String = if (isZh) nameZh else nameEn
 }
 
-data class ReferenceData(
+class ReferenceData(
     val solubility: SolubilityData,
     val reactivity: List<ReactivityItem>,
     val indicators: List<IndicatorItem>,
@@ -234,7 +238,7 @@ data class ReferenceData(
     val constants: List<ConstantItem>,
 )
 
-data class SearchResults(
+class SearchResults(
     val elements: List<ElementItem>,
     val equations: List<EquationItem>,
     val ions: List<IonTestItem>,

@@ -10,7 +10,8 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.widget.OverScroller
-import com.mooncyer.minielement.R
+import com.mooncyer.minielement.S
+import com.mooncyer.minielement.s
 import com.mooncyer.minielement.data.ElementCategory
 import com.mooncyer.minielement.data.ElementItem
 import mini.ui.MiniTokens
@@ -132,10 +133,10 @@ class PeriodicTableView(
     private val gridIndex: Array<Array<ElementItem?>> = Array(totalRows) { arrayOfNulls(totalCols) }
 
     // Pre-resolved strings to avoid Context.getString() inside onDraw.
-    private val laSlot = context.getString(R.string.lanthanide_slot)
-    private val acSlot = context.getString(R.string.actinide_slot)
-    private val laRowLabel = context.getString(R.string.lanthanide_row)
-    private val acRowLabel = context.getString(R.string.actinide_row)
+    private val laSlot = context.s(S.LANTHANIDE_SLOT)
+    private val acSlot = context.s(S.ACTINIDE_SLOT)
+    private val laRowLabel = context.s(S.LANTHANIDE_ROW)
+    private val acRowLabel = context.s(S.ACTINIDE_ROW)
     private val groupHeaders = Array(18) { (it + 1).toString() }
 
     private val zoomHelper = ZoomGestureHelper(
@@ -215,7 +216,7 @@ class PeriodicTableView(
     init {
         isClickable = true
         isFocusable = true
-        contentDescription = context.getString(R.string.table_title)
+        contentDescription = context.s(S.TABLE_TITLE)
         for (el in elements) {
             if (el.row in 0 until totalRows && el.col in 0 until totalCols) {
                 gridIndex[el.row][el.col] = el

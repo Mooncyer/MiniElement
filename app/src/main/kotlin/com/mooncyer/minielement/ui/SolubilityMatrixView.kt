@@ -10,7 +10,8 @@ import android.graphics.Typeface
 import android.view.MotionEvent
 import android.view.View
 import android.widget.OverScroller
-import com.mooncyer.minielement.R
+import com.mooncyer.minielement.S
+import com.mooncyer.minielement.s
 import com.mooncyer.minielement.data.SolubilityData
 import mini.ui.MiniTokens
 import mini.ui.MiniTransitions
@@ -66,11 +67,11 @@ class SolubilityMatrixView(
     }
 
     private val codeLabels = mapOf(
-        "S" to context.getString(R.string.sol_code_s),
-        "SS" to context.getString(R.string.sol_code_ss),
-        "I" to context.getString(R.string.sol_code_i),
-        "D" to context.getString(R.string.sol_code_d),
-        "N" to context.getString(R.string.sol_code_n),
+        "S" to context.s(S.SOL_CODE_S),
+        "SS" to context.s(S.SOL_CODE_SS),
+        "I" to context.s(S.SOL_CODE_I),
+        "D" to context.s(S.SOL_CODE_D),
+        "N" to context.s(S.SOL_CODE_N),
     )
 
     private val zoomHelper = ZoomGestureHelper(
@@ -149,7 +150,7 @@ class SolubilityMatrixView(
 
     init {
         isClickable = true
-        contentDescription = context.getString(R.string.solubility_title)
+        contentDescription = context.s(S.SOLUBILITY_TITLE)
     }
 
     fun viewportState(): FloatArray = floatArrayOf(scale, offsetX, offsetY)
