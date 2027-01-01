@@ -292,7 +292,7 @@
     <string name="about_desc">专为智能手表（最小宽度 200dp）打造的轻量全离线元素周期表与化学工具箱，同时适配手机、平板与车机。</string>
     <string name="about_privacy">隐私承诺：零联网权限、零广告、零追踪。</string>
     <string name="about_credits_header">致谢与许可</string>
-    <string name="about_miniui">界面基于 MiniUI 0.2.3-Beta（AGPL-3.0-only）</string>
+    <string name="about_miniui">界面基于 MiniUI 0.2.3（AGPL-3.0-only）</string>
     <string name="about_license">开源协议：GNU AGPL-3.0-only</string>
     <string name="about_origin">基于已停更开源项目《腕上周期表》重构重写并全面纠错升级。</string>
     <string name="about_data_note">全部 118 种元素简介与理化参数、%1$d 条方程式、%2$d 种离子检验与 %3$d 种有机官能团均经原子/电荷守恒校验并补全中英双语。</string>

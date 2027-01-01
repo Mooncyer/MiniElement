@@ -4,11 +4,11 @@ on:
   workflow_dispatch:
     inputs:
       tag:
-        description: "Git tag to release (e.g. 0.1.0-Beta)"
+        description: "Git tag to release (e.g. 0.1.0)"
         required: true
         type: string
       title:
-        description: "Release title (e.g. MiniElement v0.1.0-Beta)"
+        description: "Release title (e.g. MiniElement v0.1.0)"
         required: true
         type: string
       prerelease:

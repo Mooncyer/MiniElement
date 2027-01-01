@@ -292,7 +292,7 @@
     <string name="about_desc">A lightweight, fully offline periodic table and chemistry companion built for smartwatches (200dp+), phones, tablets, and head units.</string>
     <string name="about_privacy">Privacy: Zero network permissions, zero ads, zero telemetry.</string>
     <string name="about_credits_header">Credits &amp; License</string>
-    <string name="about_miniui">Built with MiniUI 0.2.3-Beta (AGPL-3.0-only)</string>
+    <string name="about_miniui">Built with MiniUI 0.2.3 (AGPL-3.0-only)</string>
     <string name="about_license">License: GNU AGPL-3.0-only</string>
     <string name="about_origin">Rewritten and scientifically audited from the discontinued open-source Wear Periodic Table (腕上周期表) concept.</string>
     <string name="about_data_note">All 118 element properties, %1$d equations, %2$d ion tests, and %3$d organic groups were verified with balanced stoichiometry.</string>
